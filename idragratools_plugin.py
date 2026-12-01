@@ -62,11 +62,16 @@ if cmd_folder not in sys.path:
     sys.path.insert(0, cmd_folder)
 
 from qgis.core import Qgis, QgsApplication, QgsProject, QgsProviderRegistry, QgsVectorLayer, \
-    QgsGeometry, QgsFeature, QgsFeatureRequest, QgsExpression, QgsEditorWidgetSetup, QgsEditFormConfig
+    QgsGeometry, QgsFeature, QgsFeatureRequest, QgsExpression, QgsEditorWidgetSetup, QgsEditFormConfig, QgsAction, \
+    QgsAttributeEditorField
+try:
+    from qgis.core import QgsAttributeEditorAction
+except ImportError:  # QGIS < 3.22
+    QgsAttributeEditorAction = None
 from qgis.PyQt.QtCore import QVariant
 from qgis.PyQt.QtCore import QSettings, Qt
 from qgis.PyQt.QtGui import QIcon, QPixmap
-from qgis.PyQt.QtWidgets import QMenu, QMessageBox, QProgressBar, QFileDialog
+from qgis.PyQt.QtWidgets import QMenu, QMessageBox, QProgressBar, QFileDialog, QInputDialog
 from .qt_compat import QAction
 from .idragratools_provider import IdrAgraToolsProvider
 from .forms.custom_input import *
@@ -409,12 +414,20 @@ class IdrAgraTools():
                        }
 
         self.CONTROL_PHENO_VARS = {
-            'kcb': (self.tr('Basal crop coefficient'), 'cell', 'kcb'),
-            'lai': (self.tr('Leaf area index'), 'cell', 'lai'),
-            'height': (self.tr('Plant height (m)'), 'cellevaporation', 'h'),
-            'cn': (self.tr('Curve number (CN II)'), 'cellrunoff', 'cn2_pheno'),
-            'type': (self.tr('Phenology type'), 'cellrunoff', 'pheno_type'),
-            'phase': (self.tr('Phenology phase'), 'cellrunoff', 'pheno_phase'),
+            'crop_id': (self.tr('Crop ID'), 'crop_id'),
+            'gdd': (self.tr('Growing degree days'), 'gdd'),
+            'vern_days': (self.tr('Vernalization days'), 'vern_days'),
+            'pheno_stage': (self.tr('Phenology stage'), 'pheno_stage'),
+            'kcb': (self.tr('Basal crop coefficient'), 'kcb'),
+            'lai': (self.tr('Leaf area index'), 'lai'),
+            'height_m': (self.tr('Plant height (m)'), 'height_m'),
+            'root_depth_m': (self.tr('Root depth (m)'), 'root_depth_m'),
+            'cn': (self.tr('Curve number (CN II)'), 'cn'),
+            'cover_fraction': (self.tr('Cover fraction'), 'cover_fraction'),
+            'RF_e': (self.tr('Root fraction - 1st layer'), 'RF_e'),
+            'RF_t': (self.tr('Root fraction - 2nd layer'), 'RF_t'),
+            'p_day': (self.tr('Daily depletion fraction (p_RAW)'), 'p_day'),
+            'r_stress': (self.tr('Stress tolerance factor'), 'r_stress'),
         }
 
         # supported report types
@@ -580,6 +593,11 @@ class IdrAgraTools():
 
         # Init procesing provider
         QgsApplication.processingRegistry().addProvider(self.provider)
+
+        # A plugin reload can happen while an IdrAgra project is already open.
+        # In that case loadFromProject/openDB is not called, so attach form
+        # actions to any existing control-point layer here as well.
+        self.setupControlPointLayer()
 
     # init demo db
     # self.openDB('C:/idragra_code/dataset/test.gpkg')
@@ -1054,7 +1072,101 @@ class IdrAgraTools():
     def setupControlPointLayer(self):
         vlayerList = QgsProject.instance().mapLayersByName(self.LYRNAME['idr_control_points'])
         for vlayer in vlayerList:
-            self.setCustomForm(vlayer, 'control_point_dialog')
+            self.setupControlPointFormActions(vlayer)
+            if Qgis.QGIS_VERSION_INT >= 32200:
+                self.setupControlPointFormLayout(vlayer)
+            else:
+                self.setCustomForm(vlayer, 'control_point_dialog')
+
+    def setupControlPointFormLayout(self, layer):
+        """Build one form layout which works in dialogs and table Form View."""
+        config = QgsEditFormConfig()
+        root = config.invisibleRootContainer()
+        for fieldIndex, field in enumerate(layer.fields()):
+            if field.name() == 'fid':
+                continue
+            root.addChildElement(QgsAttributeEditorField(
+                field.name(), fieldIndex, root))
+
+        actionNames = {
+            self.tr('Plot 1st layer WC').casefold(),
+            self.tr('Plot 1st layer vars').casefold(),
+            self.tr('Plot 2nd layer WC').casefold(),
+            self.tr('Plot 2nd layer vars').casefold(),
+            self.tr('Plot Irrigation Events').casefold(),
+            self.tr('Plot phenology...').casefold(),
+        }
+        for action in layer.actions().actions():
+            if action.name().casefold() in actionNames:
+                root.addChildElement(QgsAttributeEditorAction(action, root))
+
+        layout = (Qgis.AttributeFormLayout.DragAndDrop
+                  if Qgis.QGIS_VERSION_INT >= 33200
+                  else QgsEditFormConfig.TabLayout)
+        config.setLayout(layout)
+        layer.setEditFormConfig(config)
+
+    def setupControlPointFormActions(self, layer):
+        """Expose control-point plots in QGIS' embedded attribute form."""
+        actionSpecs = (
+            ('eva_wc', self.tr('Plot 1st layer WC')),
+            ('eva_vars', self.tr('Plot 1st layer vars')),
+            ('trans_wc', self.tr('Plot 2nd layer WC')),
+            ('trans_vars', self.tr('Plot 2nd layer vars')),
+            ('irr_events', self.tr('Plot Irrigation Events')),
+            ('phenology', self.tr('Plot phenology...')),
+        )
+        actionNames = {label.casefold() for actionKey, label in actionSpecs}
+        actionManager = layer.actions()
+        for action in list(actionManager.actions()):
+            if action.name().casefold() in actionNames:
+                actionManager.removeAction(action.id())
+        actionType = (Qgis.AttributeActionType.GenericPython
+                      if Qgis.QGIS_VERSION_INT >= 33000
+                      else QgsAction.GenericPython)
+        for actionKey, label in actionSpecs:
+            command = (f"qgis.utils.plugins['IdragraTools']"
+                       f".plotControlPointAction([% $id %], '{actionKey}', form)")
+            action = QgsAction(actionType, label, command, '', False,
+                               label, {'Form'})
+            actionManager.addAction(action)
+
+    def plotControlPointAction(self, featureId, actionKey, sourceForm=None):
+        """Run a control-point plot from an embedded attribute-form action."""
+        layers = QgsProject.instance().mapLayersByName(
+            self.LYRNAME['idr_control_points'])
+        if not layers:
+            return
+        feature = layers[0].getFeature(int(featureId))
+        if not feature.isValid():
+            return
+
+        from .layerforms import control_point_dialog
+        plotParent = sourceForm or self.iface.mainWindow()
+        control_point_dialog.myDialog = plotParent
+        control_point_dialog.layer = layers[0]
+        control_point_dialog.feature = feature
+        controlId = int(feature['id'])
+        controlName = feature['name']
+        plotFunctions = {
+            'eva_wc': control_point_dialog.plotEvaWC,
+            'eva_vars': control_point_dialog.plotEvaVars,
+            'trans_wc': control_point_dialog.plotTransWC,
+            'trans_vars': control_point_dialog.plotTransVars,
+            'irr_events': control_point_dialog.plotIrrEvents,
+        }
+        if actionKey in plotFunctions:
+            plotFunctions[actionKey](controlId, controlName)
+            return
+        if actionKey == 'phenology':
+            keys = list(self.CONTROL_PHENO_VARS)
+            labels = [self.CONTROL_PHENO_VARS[key][0] for key in keys]
+            label, accepted = QInputDialog.getItem(
+                plotParent, self.tr('Plot phenology'),
+                self.tr('Variable'), labels, 0, False)
+            if accepted:
+                control_point_dialog.plotPhenologyKey(
+                    keys[labels.index(label)])
 
     def setupIrrigationUnitLayer(self):
         vlayerList = QgsProject.instance().mapLayersByName(self.LYRNAME['idr_distrmap'])
@@ -2367,6 +2479,37 @@ class IdrAgraTools():
                 msg += str(e) + '\n'
 
         return finalDF,msg
+
+    def readControlPointsPhenology(self, r, c, yearList=None, columnList=None):
+        """Read ISO-dated phenology output for a control point."""
+        import pandas as pd
+        msg = ''
+        if yearList is None:
+            yearList = self.SIMDIC['YEARS']
+
+        requestedColumns = None
+        if columnList is not None:
+            requestedColumns = list(columnList)
+            if 'date' not in requestedColumns:
+                requestedColumns.insert(0, 'date')
+
+        finalDF = None
+        for year in yearList:
+            csvFile = os.path.join(
+                self.SIMDIC['OUTPUTPATH'], self.SIMDIC['OUTPUTFOLDER'],
+                '%s_phenology_%s_%s.csv' % (year, r, c))
+            try:
+                df = pd.read_csv(csvFile, sep=r'\s*;\s*',
+                                 usecols=requestedColumns, engine='python')
+                df['date'] = pd.to_datetime(df['date'], format='%Y-%m-%d')
+                if finalDF is None:
+                    finalDF = df
+                else:
+                    finalDF = pd.concat([finalDF, df], ignore_index=True)
+            except Exception as e:
+                msg += str(e) + '\n'
+
+        return finalDF, msg
 
     def getRowCol(self,feature):
         c = -1

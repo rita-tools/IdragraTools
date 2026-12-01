@@ -33,6 +33,25 @@ from qgis.PyQt.QtWidgets import QPushButton, QLineEdit, QMainWindow, QLabel, QCo
 from data_manager.chart_widget import ChartWidget
 from tools.show_message import showCriticalMessageBox
 
+
+class PlotWindow(QMainWindow):
+	"""Plot window which restores its originating feature form on close."""
+
+	def __init__(self, returnWidget):
+		super().__init__(returnWidget)
+		self.returnWidget = returnWidget
+
+	def closeEvent(self, event):
+		super().closeEvent(event)
+		try:
+			window = self.returnWidget.window()
+			window.showNormal()
+			window.raise_()
+			window.activateWindow()
+			self.returnWidget.setFocus()
+		except RuntimeError:
+			pass
+
 def formOpen(dialog,layerid,featureid):
 	global myDialog
 	myDialog = dialog
@@ -81,7 +100,7 @@ def formOpen(dialog,layerid,featureid):
 	phenology.blockSignals(True)
 	phenology.clear()
 	phenology.addItem(plugin.tr('Plot phenology...'), None)
-	for key, (label, fileKind, column) in plugin.CONTROL_PHENO_VARS.items():
+	for key, (label, column) in plugin.CONTROL_PHENO_VARS.items():
 		phenology.addItem(label, key)
 	phenology.blockSignals(False)
 	if phenology.receivers(phenology.currentIndexChanged) == 0:
@@ -133,7 +152,7 @@ def plotEvaWC(wsId,name):
 		cw.addTimeSerie(pars['timestamp'].values, pars['ThetaI_fc'].values,lineType='-',color='#98B954',
 						name = tr('Field capacity (-)'), yaxis = 1,shadow= False)
 
-	dlg = QMainWindow(myDialog)
+	dlg = PlotWindow(myDialog)
 	dlg.setWindowTitle(tr('1st layer WC'))
 	dlg.setCentralWidget(cw)
 	dlg.show()
@@ -180,7 +199,7 @@ def plotTransWC(wsId,name):
 						yaxis=1,
 						shadow=False)
 
-	dlg = QMainWindow(myDialog)
+	dlg = PlotWindow(myDialog)
 	dlg.setWindowTitle(tr('2nd layer WC'))
 	dlg.setCentralWidget(cw)
 	dlg.show()
@@ -262,7 +281,7 @@ def plotEvaVars(wsId,name):
 				 mainTitle=None)
 
 	# add chart to dialog
-	dlg = QMainWindow(myDialog)
+	dlg = PlotWindow(myDialog)
 	dlg.setWindowTitle(tr('1st layer vars.'))
 	dlg.setCentralWidget(cw)
 	dlg.show()
@@ -356,7 +375,7 @@ def plotTransVars(wsId,name):
 				 mainTitle=None)
 
 	# add chart to dialog
-	dlg = QMainWindow(myDialog)
+	dlg = PlotWindow(myDialog)
 	dlg.setWindowTitle(tr('2nd layer vars.'))
 	dlg.setCentralWidget(cw)
 	dlg.show()
@@ -479,39 +498,43 @@ def plotIrrEvents(wsId,name):
 	cw.flipAxes(x1=None, y1=None, x2=None, y2=None)
 
 	# add chart to dialog
-	dlg = QMainWindow(myDialog)
+	dlg = PlotWindow(myDialog)
 	dlg.setWindowTitle(tr('Irrigation events'))
 	dlg.setCentralWidget(cw)
 	dlg.show()
 
 
 def plotPhenology(selector):
-	plugin = qgis.utils.plugins['IdragraTools']
 	key = selector.currentData()
 	if key is None:
 		return
 	selector.setCurrentIndex(0)
-	label, fileKind, column = plugin.CONTROL_PHENO_VARS[key]
+	plotPhenologyKey(key)
+
+
+def plotPhenologyKey(key):
+	plugin = qgis.utils.plugins['IdragraTools']
+	label, column = plugin.CONTROL_PHENO_VARS[key]
 	try:
 		r, c = plugin.getRowCol(feature)
-		df, msg = plugin.readControlPointsResults(r, c, None,
-			['Giulian_day', column], fileKind=fileKind)
+		df, msg = plugin.readControlPointsPhenology(r, c, None, [column])
 	except (OSError, ValueError) as error:
 		showCriticalMessageBox(plugin.tr('Unable to plot phenology'),
 			plugin.tr('Export the control points and run IdrAgra first.'), str(error))
 		return
 	if df is None or df.empty:
 		showCriticalMessageBox(plugin.tr('Unable to plot phenology'),
-			plugin.tr('Export the simulation project and run IdrAgra to generate control-point outputs.'), msg)
+			plugin.tr('Export the simulation project and run IdrAgra to generate control-point outputs. '
+			          'Note: this feature requires IdrAgra 3.1.0 or later.'), msg)
 		return
 	cw = ChartWidget(myDialog, '', False, False)
 	cw.setAxis(pos=111, secondAxis=False, label=['Phenology'])
-	style = '-' if key not in ('type', 'phase') else '-o'
-	cw.addTimeSerie(df['Giulian_day'].values, df[column].values,
+	style = '-o' if key in ('crop_id', 'pheno_stage') else '-'
+	cw.addTimeSerie(df['date'].values, df[column].values,
 		lineType=style, color='#4198AF', name=label, yaxis=1, shadow=False)
 	cw.setTitles(yTitle=label)
 	cw.fixLayout()
-	dlg = QMainWindow(myDialog)
+	dlg = PlotWindow(myDialog)
 	dlg.setWindowTitle(plugin.tr('Phenology — control point %s') % feature['id'])
 	dlg.setCentralWidget(cw)
 	dlg.show()
