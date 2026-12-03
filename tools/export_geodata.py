@@ -59,6 +59,8 @@ class Exporter(QObject):
 		self.feedback.setProgress(10.0)
 		fileName = os.path.join(outPath, 'irr_units' + '.asc')
 		laySource = DBM.DBName+ '|layername=idr_distrmap'
+		irrUnitLayer = QgsVectorLayer(laySource, 'irr_units', 'ogr')
+		hasIrrigationUnits = irrUnitLayer.isValid() and irrUnitLayer.featureCount() > 0
 		fieldName = 'id'
 
 		self.algResults = processing.run("idragratools:IdragraRasterizeMap",
@@ -373,6 +375,17 @@ class Exporter(QObject):
 			'RASTER_EXT': extent,
 			'CELL_DIM': cellSize, 'DEST_FILE': domainFile},
 						   context=None, feedback=self.feedback, is_child_algorithm=False)
+
+		# Outside USE mode irrigation units are not model inputs, but several
+		# analysis tools still aggregate outputs by irr_units.asc. If no map was
+		# supplied, provide one fallback unit covering every active domain cell.
+		if int(self.simdic['MODE']) != 1 and not hasIrrigationUnits:
+			self.feedback.pushInfo(self.tr('No irrigation units supplied; using one unit for the entire active domain'))
+			self.aGrid = GisGrid(progress=self.feedback)
+			self.aGrid.openASC(domainFile)
+			self.aGrid = self.aGrid * 0.0 + 1.0
+			self.aGrid.saveAsASC(os.path.join(outPath, 'irr_units.asc'), 0, True)
+			self.aGrid.saveAsASC(os.path.join(outPath, 'conv_eff.asc'), 6, True)
 
 		# export hydrological condition set to 1
 		hydrcondFile = os.path.join(outPath, 'hydr_cond.asc')
