@@ -50,7 +50,7 @@ class Exporter(QObject):
 		self.algResults1 = None  # store temporary outputs
 		self.algResults2 = None  # store temporary outputs
 
-	def exportGeodata(self,DBM,outPath, extent, cellSize, dtm, watertableDict, depthList,yearList,):
+	def exportGeodata(self,DBM,outPath, extent, cellSize, dtm, watertableDict, depthList,yearList, domainLayer=None):
 		yearList = ['']+[str(x) for x in yearList] # make a list of strings, add first empty year for default values
 		# TODO: fix output digits
 		# export water district map
@@ -348,6 +348,24 @@ class Exporter(QObject):
 		domainFile = os.path.join(outPath, 'domain.asc')
 		# make a list of file *.asc in the output path
 		fileList = glob.glob(os.path.join(outPath, '*.asc'))
+		if int(self.simdic['MODE']) != 1:
+			fileList = [filename for filename in fileList
+						if os.path.basename(filename).lower() not in ('irr_units.asc', 'conv_eff.asc')]
+		capillaryRise = str(self.simdic['CAPILLARYFLAG']).upper() in ('1', 'T', 'TRUE')
+		if not capillaryRise:
+			fileList = [filename for filename in fileList
+						if not os.path.basename(filename).lower().startswith('waterdepth')]
+
+		#%PS%: in grid mode the domain polygon is optional; if supplied, use it as an additional clipping mask
+		if domainLayer is not None:
+			clipResult = processing.run("gdal:rasterize",
+									{'INPUT': domainLayer, 'FIELD': None, 'BURN': 1,
+									 'UNITS': 1, 'WIDTH': cellSize, 'HEIGHT': cellSize,
+									 'EXTENT': extent, 'NODATA': -9999, 'OPTIONS': '',
+									 'DATA_TYPE': 4, 'INIT': -9999, 'INVERT': False,
+									 'EXTRA': '', 'OUTPUT': 'TEMPORARY_OUTPUT'},
+									context=None, feedback=self.feedback, is_child_algorithm=False)
+			fileList.append(clipResult['OUTPUT'])
 		#feedback.pushInfo(tr('Map List: %s'%fileList))
 
 		processing.run("idragratools:IdragraRasterizeDomain", {

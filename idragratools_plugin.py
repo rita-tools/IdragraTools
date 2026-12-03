@@ -63,7 +63,7 @@ if cmd_folder not in sys.path:
 
 from qgis.core import Qgis, QgsApplication, QgsProject, QgsProviderRegistry, QgsVectorLayer, \
     QgsGeometry, QgsFeature, QgsFeatureRequest, QgsExpression, QgsEditorWidgetSetup, QgsEditFormConfig, QgsAction, \
-    QgsAttributeEditorField
+    QgsAttributeEditorField, QgsRasterLayer, QgsRectangle
 try:
     from qgis.core import QgsAttributeEditorAction
 except ImportError:  # QGIS < 3.22
@@ -2040,6 +2040,64 @@ class IdrAgraTools():
         self.exportSimProjTH(progress)
         self.runIdrAgra(progress)
 
+    def gridReferenceGeometry(self, mode=None, capillaryFlag=None):
+        """Return the common extent and CRS of inputs required by grid mode."""
+        mode = int(self.SIMDIC['MODE'] if mode is None else mode)
+        capillaryFlag = self.SIMDIC['CAPILLARYFLAG'] if capillaryFlag is None else capillaryFlag
+        capillaryRise = str(capillaryFlag).upper() in ('1', 'T', 'TRUE')
+
+        inputs = [
+            (self.tr('Soils map'), self.getVectorLayerByName('idr_soilmap')),
+            (self.tr('Land-use map'), self.getVectorLayerByName('idr_usemap')),
+        ]
+        if mode > 0:
+            inputs.append((self.tr('Irrigation methods map'), self.getVectorLayerByName('idr_irrmap')))
+        if mode == 1:
+            inputs.append((self.tr('Irrigation units map'), self.getVectorLayerByName('idr_distrmap')))
+
+        elevationSource = 'GPKG:' + self.SIMDIC['DBFILE'] + ':elevation'
+        inputs.append((self.tr('Elevation'), QgsRasterLayer(elevationSource, 'elevation', 'gdal')))
+        if capillaryRise:
+            if not self.SIMDIC['WATERTABLEMAP']:
+                raise RuntimeError(self.tr('Capillary rise is enabled, but no water-table map is available.'))
+            for name in self.SIMDIC['WATERTABLEMAP']:
+                source = 'GPKG:' + self.SIMDIC['DBFILE'] + ':' + name
+                inputs.append((self.tr('Water table %s') % name,
+                               QgsRasterLayer(source, name, 'gdal')))
+
+        domainLayer = self.getVectorLayerByName('idr_domainmap')
+        if domainLayer is not None and domainLayer.isValid() and domainLayer.featureCount() > 0:
+            inputs.append((self.tr('Domain'), domainLayer))
+
+        commonExtent = None
+        referenceCrs = None
+        referenceName = ''
+        for name, layer in inputs:
+            if layer is None or not layer.isValid():
+                raise RuntimeError(self.tr('Unable to load required grid input: %s.') % name)
+            if isinstance(layer, QgsVectorLayer) and layer.featureCount() == 0:
+                raise RuntimeError(self.tr('Required grid input has no features: %s.') % name)
+            crs = layer.crs()
+            if not crs.isValid():
+                raise RuntimeError(self.tr('Required grid input has no valid CRS: %s.') % name)
+            if referenceCrs is None:
+                referenceCrs = crs
+                referenceName = name
+            elif crs != referenceCrs:
+                raise RuntimeError(self.tr(
+                    'Grid input CRS mismatch: %s uses %s, while %s uses %s.') %
+                    (name, crs.authid() or crs.description(), referenceName,
+                     referenceCrs.authid() or referenceCrs.description()))
+
+            layerExtent = layer.extent()
+            if layerExtent.width() <= 0 or layerExtent.height() <= 0:
+                raise RuntimeError(self.tr('Required grid input has no valid extent: %s.') % name)
+            commonExtent = QgsRectangle(layerExtent) if commonExtent is None else commonExtent.intersect(layerExtent)
+            if commonExtent.width() <= 0 or commonExtent.height() <= 0:
+                raise RuntimeError(self.tr('The required grid inputs do not overlap.'))
+
+        return commonExtent, referenceCrs
+
     def setSimulation(self, callback = None):
         tNameList = list(self.METEONAME.keys()) + list(self.WATERSOURCENAME.keys())
         startDate, endDate = self.DBM.getMultiMinMax(tNameList, 'timestamp')
@@ -2068,10 +2126,15 @@ class IdrAgraTools():
 
         # show dialog to choose folder and set simulation parameters
         from .forms.set_simulation_dialog import SetSimulationDialog
-        # update extent and crs from domain map
-        self.SIMDIC['EXTENT'] = self.getVectorLayerByName('idr_domainmap').extent().toString(4)
-        # fix proj issues
-        self.SIMDIC['CRS'] = self.getVectorLayerByName('idr_domainmap').crs().authid()
+
+        #%PS%: check if spatial inputs overlap and if their CRS are consistent before continuing
+        try:
+            gridExtent, gridCrs = self.gridReferenceGeometry()
+            self.SIMDIC['EXTENT'] = gridExtent.toString(4)
+            self.SIMDIC['CRS'] = gridCrs.authid()
+        except Exception as error:
+            QMessageBox.warning(self.iface.mainWindow(), self.tr('Set simulation'), str(error))
+            return
 
         dlg = SetSimulationDialog(self.iface, yearList, list(self.SIMMODE.values()),
                                   self.SIMDIC, luDict, imDict, weatherDataGaps)
@@ -2310,16 +2373,30 @@ class IdrAgraTools():
 
 
         if self.SIMDIC['VECTOR_MODE']:
+            domainLayer = self.getVectorLayerByName('idr_domainmap')
+            if domainLayer is None or not domainLayer.isValid() or domainLayer.featureCount() == 0:
+                raise RuntimeError(self.tr('Vector mode requires a domain map.'))
             self.EXP = ExportGeodataVector(parent = QgsProject.instance(), sim_dict = self.SIMDIC,
                                            feedback=progress, tr=self.tr)
             self.EXP.exportGeodata()
         else:
-            ext = returnExtent(self.SIMDIC['EXTENT'])
+            inferredExtent, inferredCrs = self.gridReferenceGeometry()
+            requestedExtent = returnExtent(self.SIMDIC['EXTENT'])
+            ext = inferredExtent if requestedExtent is None else inferredExtent.intersect(requestedExtent)
+            if ext.width() <= 0 or ext.height() <= 0:
+                raise RuntimeError(self.tr('The selected grid extent does not overlap the required inputs.'))
+            self.SIMDIC['EXTENT'] = ext.toString(4)
+            self.SIMDIC['CRS'] = inferredCrs.authid()
+
+            domainLayer = self.getVectorLayerByName('idr_domainmap')
+            domainLayer = (domainLayer if domainLayer is not None and domainLayer.isValid()
+                           and domainLayer.featureCount() > 0 else None)
 
             self.EXP = Exporter(parent = QgsProject.instance(), simdic = self.SIMDIC, feedback=progress, tr=self.tr)
             self.EXP.exportGeodata(self.DBM, path2Geodata, ext, self.SIMDIC['CELLSIZE'], dtmLay,
                           wtLayDic, [self.SIMDIC['ZEVALAY'],self.SIMDIC['ZTRANSLAY']],
-                          list(range(int(self.SIMDIC['STARTYEAR']),int(self.SIMDIC['ENDYEAR'])+1))
+                          list(range(int(self.SIMDIC['STARTYEAR']),int(self.SIMDIC['ENDYEAR'])+1)),
+                          domainLayer
                           )
 
         progress.setProgress(100.0)
