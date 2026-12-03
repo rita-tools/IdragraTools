@@ -68,9 +68,13 @@ try:
     from qgis.core import QgsAttributeEditorAction
 except ImportError:  # QGIS < 3.22
     QgsAttributeEditorAction = None
+try:
+    from qgis.core import QgsFileUtils
+except ImportError:
+    QgsFileUtils = None
 from qgis.PyQt.QtCore import QVariant
-from qgis.PyQt.QtCore import QSettings, Qt
-from qgis.PyQt.QtGui import QIcon, QPixmap
+from qgis.PyQt.QtCore import QSettings, Qt, QUrl
+from qgis.PyQt.QtGui import QDesktopServices, QIcon, QPixmap
 from qgis.PyQt.QtWidgets import QMenu, QMessageBox, QProgressBar, QFileDialog, QInputDialog
 from .qt_compat import QAction
 from .idragratools_provider import IdrAgraToolsProvider
@@ -458,6 +462,34 @@ class IdrAgraTools():
                                     self.tr('This function is not implemented, I\'m sorry :('),
                                     self.tr('Really so sorry ...'))
 
+    def locateProjectDatabase(self):
+        """Reveal the GeoPackage used by the active IdrAgraTools project."""
+        dbPath = self.SIMDIC.get('DBFILE', '')
+        if not dbPath and self.DBM:
+            dbPath = self.DBM.DBName
+
+        if not dbPath:
+            QMessageBox.information(
+                self.iface.mainWindow(), self.tr('Locate project database'),
+                self.tr('No IdrAgraTools project database is currently open.'))
+            return
+
+        if not os.path.isabs(dbPath):
+            projectPath = QgsProject.instance().absolutePath()
+            dbPath = os.path.join(projectPath, dbPath) if projectPath else os.path.abspath(dbPath)
+        dbPath = os.path.normpath(dbPath)
+
+        if not os.path.isfile(dbPath):
+            QMessageBox.warning(
+                self.iface.mainWindow(), self.tr('Locate project database'),
+                self.tr('The project database could not be found at:\n%s') % dbPath)
+            return
+
+        if QgsFileUtils and hasattr(QgsFileUtils, 'openFileExplorerAndSelectFile'):
+            QgsFileUtils.openFileExplorerAndSelectFile(dbPath)
+        else:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(os.path.dirname(dbPath)))
+
     def initGui(self):
         # add Main Menu
         self.mainMenu = self._addmenu(self.iface.mainWindow().menuBar(), 'IdrAgraTools', 'IdrAgraTools')
@@ -579,6 +611,8 @@ class IdrAgraTools():
         self.advancedMenu = self._addmenu(self.mainMenu, 'Advanced', self.tr('Advanced'), True)
         self._addmenuitem(self.advancedMenu, 'Options', self.tr('Specify IdrAgra executable...'),
                           self.setIdragraExecutable, True)
+        self._addmenuitem(self.advancedMenu, 'LocateProjectDatabase', self.tr('Locate project database...'),
+                          self.locateProjectDatabase, True)
         #self._addmenuitem(self.advancedMenu, 'Test', self.tr('test'), lambda: self.runAsThread(self.test),True)
         #self._addmenuitem(self.advancedMenu, 'testexport', self.tr('Test esport'), self.createImageMap, True)
 
