@@ -6,8 +6,15 @@ import re
 from collections import Counter
 from contextlib import closing
 
-from .landuse_library import connect_database, crop_display_name, positive_id
+from .landuse_library import connect_database, positive_id
 from .parse_par_file import parseParFile
+
+
+def irrigation_file_name(filename):
+    """Use the filename, without an optional numeric prefix, as the method name."""
+    stem = os.path.splitext(os.path.basename(filename))[0].strip()
+    name = re.sub(r'^[+-]?\d+[-_]+', '', stem).strip()
+    return name or stem
 
 
 def read_irrigation_file(filename):
@@ -23,14 +30,13 @@ def read_irrigation_file(filename):
     except UnicodeDecodeError:
         with open(filename, encoding='cp1252') as source:
             text = source.read()
-    for field, label in [('name', 'Irrigation method'), ('irr_eff', 'Irrigation efficiency')]:
-        if field not in parameters:
-            match = re.search(r'^\s*#\s*' + label + r':\s*(.*?)\s*$', text, re.I | re.M)
-            if match:
-                parameters[field] = match.group(1)
-    parameters['name'] = str(parameters.get('name') or
-        crop_display_name(os.path.splitext(os.path.basename(filename))[0])).strip()
-    parameters['id'] = positive_id(parameters.get('id'))
+    if 'irr_eff' not in parameters:
+        match = re.search(r'^\s*#\s*Irrigation efficiency:\s*(.*?)\s*$', text, re.I | re.M)
+        if match:
+            parameters['irr_eff'] = match.group(1)
+    # Map IDs are authoritative, and filenames are more reliable labels than name metadata found inside parameter files
+    parameters.pop('id', None)
+    parameters['name'] = irrigation_file_name(filename)
     hours = [str(hour) for hour in range(1, 25)]
     if 'irr_time' not in parameters and all(hour in parameters for hour in hours):
         parameters['irr_time'] = ' '.join(hours)

@@ -1623,9 +1623,16 @@ class IdrAgraTools():
                 identifiers.add(crop_id(default))
             return identifiers - {0}
 
+        required_ids = requiredIds()
+        if not required_ids:
+            QMessageBox.information(
+                self.iface.mainWindow(), self.tr('Irrigation methods'),
+                self.tr('No irrigation method IDs are currently used. Import an irrigation-method map first.'))
+            return
+
         layers = [self.getVectorLayerByName('idr_irrmet_types')]
         dialog = ImportIrrigationMethods(self.iface.mainWindow(), self.DBM.DBName,
-            os.path.join(self.plugin_dir, 'sample', 'irr_method'), layers, self.s, requiredIds)
+            os.path.join(self.plugin_dir, 'sample', 'irr_method'), layers, self.s, required_ids)
         dialog.exec()
 
     def importIrrMethMap(self):
