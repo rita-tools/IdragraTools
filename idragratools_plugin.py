@@ -446,8 +446,8 @@ class IdrAgraTools():
 
         # force activation state for specific names
         # None means always set as initialization
-        self.actionList = ['Advanced','Options','testexport','Test']
-        self.actionState = [None,None,None,None]
+        self.actionList = ['Advanced','Options','LocateProjectDatabase','testexport','Test']
+        self.actionState = [None,None,None,None,None]
 
         self.mainMenu = None
         self.iface.projectRead.connect(self.loadFromProject)
@@ -487,8 +487,17 @@ class IdrAgraTools():
 
         if QgsFileUtils and hasattr(QgsFileUtils, 'openFileExplorerAndSelectFile'):
             QgsFileUtils.openFileExplorerAndSelectFile(dbPath)
+        elif sys.platform == 'win32':
+            import subprocess
+            subprocess.Popen(['explorer.exe', '/select,', dbPath])
+        elif sys.platform == 'darwin':
+            import subprocess
+            subprocess.Popen(['open', '-R', dbPath])
         else:
             QDesktopServices.openUrl(QUrl.fromLocalFile(os.path.dirname(dbPath)))
+            QMessageBox.information(
+                self.iface.mainWindow(), self.tr('Project database'),
+                self.tr('The active project database is:\n%s') % os.path.basename(dbPath))
 
     def initGui(self):
         # add Main Menu
