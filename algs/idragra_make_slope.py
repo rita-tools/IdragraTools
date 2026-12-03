@@ -179,6 +179,9 @@ class IdragraMakeSlope(QgsProcessingAlgorithm):
 
 		#source = QgsRasterLayer(dtmLayer, 'test', 'gdal')
 		crs = dtmLayer.crs()
+		#%PS%: tentative bugfix by passing the complete provider URI to avoid producing a multi-raster GeoPackage source to the container path.
+		dtmSource = dtmLayer.source()
+		feedback.pushInfo(self.tr('DTM source: %s') % dtmSource)
 
 		sExtent = dtmLayer.extent()
 		ulx = sExtent.xMinimum()
@@ -216,7 +219,7 @@ class IdragraMakeSlope(QgsProcessingAlgorithm):
 		feedback.pushInfo(self.tr('Final extension: %s %s %s %s') % (ulx, uly, lrx, lry))
 		# clip/resample raster
 		algresult = processing.run("gdal:translate",
-								   {'INPUT': dtmLayer, 'TARGET_CRS': crs, 'NODATA': None,
+								   {'INPUT': dtmSource, 'TARGET_CRS': crs, 'NODATA': None,
 									'COPY_SUBDATASETS': False, 'OPTIONS': '', 'EXTRA': extraString, 'DATA_TYPE': 6,
 									'OUTPUT': 'TEMPORARY_OUTPUT'},
 								   context=None,
