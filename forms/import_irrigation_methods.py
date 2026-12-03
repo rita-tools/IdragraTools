@@ -39,11 +39,6 @@ class ImportIrrigationMethods(QDialog):
         self.path_label = QLabel(self)
         self.path_label.setWordWrap(True)
         layout.addWidget(self.path_label)
-        note = QLabel(self.tr(
-            'Choose a parameter file for each irrigation method ID used by the maps. '
-            'Map IDs stay unchanged; IDs and names declared inside the files are ignored.'), self)
-        note.setWordWrap(True)
-        layout.addWidget(note)
 
         self.table = QTableWidget(len(self.required_ids), 2, self)
         self.table.setHorizontalHeaderLabels([self.tr('Map ID'), self.tr('Parameter file')])
