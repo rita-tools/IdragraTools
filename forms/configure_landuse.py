@@ -24,6 +24,13 @@ def reload_layers(layers):
         layer.triggerRepaint()
 
 
+class NoWheelComboBox(QComboBox):
+    """A combo box whose selection cannot be changed accidentally by scrolling."""
+
+    def wheelEvent(self, event):
+        event.ignore()
+
+
 class ImportParameterLibrary(QDialog):
     TITLE = 'Import crop parameters'
     ITEM_LABEL = 'Crop'
@@ -205,7 +212,7 @@ class ConfigureLandUse(QDialog):
             self.table.setItem(row, 0, read_only_item(class_id))
             self.table.setItem(row, 1, QTableWidgetItem(record.get('name') or map_name or 'Land use %s' % class_id))
             for column in (2, 3):
-                selector = QComboBox(self.table)
+                selector = NoWheelComboBox(self.table)
                 self.table.setCellWidget(row, column, selector)
                 self.fill_selector(selector, sequence[column - 2] if len(sequence) >= column - 1 else None,
                                    optional=column == 3)
