@@ -43,6 +43,7 @@ from qgis.core import (QgsProcessingFeedback,
 					   QgsRasterLayer,
 					   QgsRectangle)
 import os
+from ..tools.translate_raster import translateRaster
 
 class IdragraMakeSlope(QgsProcessingAlgorithm):
 	"""
@@ -179,7 +180,6 @@ class IdragraMakeSlope(QgsProcessingAlgorithm):
 
 		#source = QgsRasterLayer(dtmLayer, 'test', 'gdal')
 		crs = dtmLayer.crs()
-		#%PS%: tentative bugfix by passing the complete provider URI to avoid producing a multi-raster GeoPackage source to the container path.
 		dtmSource = dtmLayer.source()
 		feedback.pushInfo(self.tr('DTM source: %s') % dtmSource)
 
@@ -215,16 +215,9 @@ class IdragraMakeSlope(QgsProcessingAlgorithm):
 		lrx = extension.xMaximum()
 		lry = extension.yMinimum()
 
-		extraString = '-projwin %s %s %s %s -tr %s %s' % (ulx, uly, lrx, lry,outputCellSize,outputCellSize)
 		feedback.pushInfo(self.tr('Final extension: %s %s %s %s') % (ulx, uly, lrx, lry))
 		# clip/resample raster
-		algresult = processing.run("gdal:translate",
-								   {'INPUT': dtmSource, 'TARGET_CRS': crs, 'NODATA': None,
-									'COPY_SUBDATASETS': False, 'OPTIONS': '', 'EXTRA': extraString, 'DATA_TYPE': 6,
-									'OUTPUT': 'TEMPORARY_OUTPUT'},
-								   context=None,
-								   feedback=feedback,
-								   is_child_algorithm=True)
+		algresult = {'OUTPUT': translateRaster(dtmSource, crs, extension, outputCellSize)}
 
 		# create slope
 		algresult = processing.run("native:slope",

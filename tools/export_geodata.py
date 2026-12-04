@@ -32,7 +32,7 @@ import glob
 import os
 from qgis.PyQt.QtCore import QObject
 from qgis import processing
-from qgis.core import QgsVectorLayer, QgsFeatureRequest
+from qgis.core import QgsVectorLayer, QgsFeatureRequest, QgsRasterLayer
 from .check_value import checkValue
 from .gis_grid import GisGrid
 from .write_pars_to_template import writeParsToTemplate
@@ -303,7 +303,11 @@ class Exporter(QObject):
 				#if waterTable.startswith('.'):
 				#	waterTable = 'GPKG:'+os.path.join(os.path.dirname(self.simdic['DBFILE']), waterTable[2:])
 
-				waterTable = 'GPKG:' + self.simdic['DBFILE'] + ':' + var
+				waterTableSource = 'GPKG:' + self.simdic['DBFILE'] + ':' + var
+				waterTable = QgsRasterLayer(waterTableSource, var, 'gdal')
+				if not waterTable.isValid():
+					self.feedback.reportError(self.tr('Unable to load water table layer from %s') % waterTableSource, False)
+					continue
 
 				if nOfWTdepths==0:
 					# make a general water table for the first year

@@ -44,6 +44,7 @@ import processing
 import numpy as np
 import os
 from ..tools.compact_dataset import getRasterInfos
+from ..tools.translate_raster import translateRaster
 
 class IdragraCalcWaterDepth(QgsProcessingAlgorithm):
 	"""
@@ -173,6 +174,10 @@ class IdragraCalcWaterDepth(QgsProcessingAlgorithm):
 		outputCellSize = self.parameterAsDouble(parameters, self.CELLSIZE, context)
 
 		outputFile = self.parameterAsFileOutput(parameters,	self.OUTPUT, context)
+		elevationSource = elevation.source()
+		waterTableSource = watertable.source()
+		feedback.pushInfo(self.tr('Elevation source: %s') % elevationSource)
+		feedback.pushInfo(self.tr('Water table source: %s') % waterTableSource)
 
 		sExtent = elevation.extent()
 		ulx = sExtent.xMinimum()
@@ -206,16 +211,9 @@ class IdragraCalcWaterDepth(QgsProcessingAlgorithm):
 		lrx = extension.xMaximum()
 		lry = extension.yMinimum()
 
-		extraString = '-projwin %s %s %s %s -tr %s %s' % (ulx, uly, lrx, lry, outputCellSize, outputCellSize)
 		feedback.pushInfo(self.tr('Final extension: %s %s %s %s') % (ulx, uly, lrx, lry))
 		# clip/resample raster
-		algresult = processing.run("gdal:translate",
-								   {'INPUT': elevation, 'TARGET_CRS': outputCrs, 'NODATA': None,
-									'COPY_SUBDATASETS': False, 'OPTIONS': '', 'EXTRA': extraString, 'DATA_TYPE': 6,
-									'OUTPUT': 'TEMPORARY_OUTPUT'},
-								   context=None,
-								   feedback=feedback,
-								   is_child_algorithm=True)
+		algresult = {'OUTPUT': translateRaster(elevationSource, outputCrs, extension, outputCellSize)}
 
 		elevClip = QgsRasterLayer(algresult['OUTPUT'],'elevation','gdal')
 
@@ -233,13 +231,7 @@ class IdragraCalcWaterDepth(QgsProcessingAlgorithm):
 		feedback.pushInfo(self.tr('GeoInfo for clipped elevation: %s %s %s %s %s %s %s %s'%(xllcorner, yllcorner, xurcorner, yurcorner,ncols,nrows,dx,dy)))
 
 
-		algresult = processing.run("gdal:translate",
-								   {'INPUT': watertable, 'TARGET_CRS': outputCrs, 'NODATA': None,
-									'COPY_SUBDATASETS': False, 'OPTIONS': '', 'EXTRA': extraString, 'DATA_TYPE': 6,
-									'OUTPUT': 'TEMPORARY_OUTPUT'},
-								   context=None,
-								   feedback=feedback,
-								   is_child_algorithm=True)
+		algresult = {'OUTPUT': translateRaster(waterTableSource, outputCrs, extension, outputCellSize)}
 
 		wtClip = QgsRasterLayer(algresult['OUTPUT'],'elevation','gdal')
 

@@ -2371,7 +2371,7 @@ class IdrAgraTools():
 
         if not aRaster.isValid():
             progress.reportError(self.tr('Unable to load elevation layer from %s')%dtmLay,False)
-            dtmLay = ''
+            aRaster = None
 
         # get water table maps
         wtLayDic = self.SIMDIC['WATERTABLEMAP']
@@ -2402,7 +2402,7 @@ class IdrAgraTools():
                            and domainLayer.featureCount() > 0 else None)
 
             self.EXP = Exporter(parent = QgsProject.instance(), simdic = self.SIMDIC, feedback=progress, tr=self.tr)
-            self.EXP.exportGeodata(self.DBM, path2Geodata, ext, self.SIMDIC['CELLSIZE'], dtmLay,
+            self.EXP.exportGeodata(self.DBM, path2Geodata, ext, self.SIMDIC['CELLSIZE'], aRaster,
                           wtLayDic, [self.SIMDIC['ZEVALAY'],self.SIMDIC['ZTRANSLAY']],
                           list(range(int(self.SIMDIC['STARTYEAR']),int(self.SIMDIC['ENDYEAR'])+1)),
                           domainLayer
