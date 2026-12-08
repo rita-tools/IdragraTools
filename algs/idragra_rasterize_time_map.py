@@ -31,6 +31,7 @@ __revision__ = '$Format:%H$'
 from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtCore import QCoreApplication
 from plugins import processing
+from typing import Optional
 from qgis.core import (QgsProcessing,
 					   QgsProcessingFeedback,
 						QgsProcessingAlgorithm,
@@ -40,7 +41,10 @@ from qgis.core import (QgsProcessing,
 						QgsProcessingParameterNumber,
 						QgsProcessingParameterField,
 						QgsProcessingParameterExtent,
+						QgsProcessingException,
 						QgsExpression,
+						QgsFeature,
+						QgsFeatureIterator,
 						QgsFeatureRequest,
 						QgsVectorFileWriter)
 import os
@@ -184,6 +188,8 @@ class IdragraRasterizeTimeMap(QgsProcessingAlgorithm):
 		self.FEEDBACK = feedback
 		# get params
 		vectorLay = self.parameterAsVectorLayer(parameters, self.VECTORLAY, context)
+		if vectorLay is None:
+			raise QgsProcessingException(self.tr('Unable to load the vector layer.'))
 		dataFld = self.parameterAsFields(parameters, self.DATAFLD, context)[0]
 		idx = vectorLay.fields().indexOf(dataFld)
 
@@ -215,6 +221,10 @@ class IdragraRasterizeTimeMap(QgsProcessingAlgorithm):
 		algResults = None
 		lastDestFile = None
 
+		def nextFeature(iterator: QgsFeatureIterator) -> Optional[QgsFeature]:
+			feature = QgsFeature()
+			return feature if iterator.nextFeature(feature) else None
+
 		for y in yearList:
 			feedback.pushInfo(self.tr('Processing year: %s' % y))
 			if y=='':
@@ -228,9 +238,9 @@ class IdragraRasterizeTimeMap(QgsProcessingAlgorithm):
 				yearQuery = QgsExpression(" \"%s\" is NULL "%timeFld) # select all null values
 
 			selection = vectorLay.getFeatures(QgsFeatureRequest(yearQuery))
-			ids = ([k.id() for k in selection])
+			firstFeature = nextFeature(selection)
 
-			if len(ids)==0:
+			if firstFeature is None:
 				if y != '' and lastDestFile and os.path.isfile(lastDestFile):
 					self.FEEDBACK.reportError(self.tr('Unable to find valid data for year %s, using the previous map ...')%y,False)
 					shutil.copyfile(lastDestFile, destFile)
@@ -242,14 +252,16 @@ class IdragraRasterizeTimeMap(QgsProcessingAlgorithm):
 				self.FEEDBACK.reportError (self.tr('Unable to find valid data for year %s, trying with undateable shapes ...')%y,False)
 				yearQuery = QgsExpression(" \"%s\" is NULL " %timeFld)  # select all null values
 				selection = vectorLay.getFeatures(QgsFeatureRequest(yearQuery))
-				ids = ([k.id() for k in selection])
+				firstFeature = nextFeature(selection)
 
 			use_default = False
-			if len(ids)==0:
+			if firstFeature is None:
 				# stop algorithm because missing data
 				self.FEEDBACK.reportError (self.tr('Unable to find undateable shapes too ... map will be set to default value!'),False)
 				yearQuery = QgsExpression("True") # seleziona tutto
 				if not algResults: use_default = True #use default value only if it is the first year
+				selection = vectorLay.getFeatures(QgsFeatureRequest(yearQuery))
+				firstFeature = nextFeature(selection)
 
 			newLayName = processing.QgsProcessingUtils.generateTempFilename('%s_%s.gpkg' %(nameFormat,y))
 
@@ -258,15 +270,18 @@ class IdragraRasterizeTimeMap(QgsProcessingAlgorithm):
 			if writer.hasError() != QgsVectorFileWriter.NoError:
 				self.FEEDBACK.reportError(self.tr('An error occured when creting selection'), True)
 			else:
-				# loop and write
-				selection = vectorLay.getFeatures(QgsFeatureRequest(yearQuery))
-				if use_default:
-					for s in selection:
+				# Write the feature used for the existence check, then continue the same iterator.
+				if firstFeature is not None:
+					if use_default:
+						firstFeature[dataFld] = initValue
+					writer.addFeature(firstFeature)
+				while True:
+					s = nextFeature(selection)
+					if s is None:
+						break
+					if use_default:
 						s[dataFld] = initValue
-						writer.addFeature(s)
-				else:
-					for s in selection:
-						writer.addFeature(s)
+					writer.addFeature(s)
 
 			del writer
 
