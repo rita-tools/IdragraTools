@@ -61,7 +61,7 @@ cmd_folder = os.path.split(inspect.getfile(inspect.currentframe()))[0]
 if cmd_folder not in sys.path:
     sys.path.insert(0, cmd_folder)
 
-from qgis.core import Qgis, QgsApplication, QgsProject, QgsProviderRegistry, QgsVectorLayer, \
+from qgis.core import Qgis, QgsApplication, QgsMapLayer, QgsProject, QgsProviderRegistry, QgsVectorLayer, \
     QgsGeometry, QgsFeature, QgsFeatureRequest, QgsExpression, QgsEditorWidgetSetup, QgsEditFormConfig, QgsAction, \
     QgsAttributeEditorField, QgsRasterLayer, QgsRectangle
 try:
@@ -526,9 +526,7 @@ class IdrAgraTools():
         self.mainMenu.addMenu(self.soilMenu)
 
         self.landuseMenu = self._addmenu(self.mainMenu, 'LandUse', self.tr('Land use'), False)
-        self._addmenuitem(self.landuseMenu, 'ImportLandUseMap', self.tr('Import land use map [vector]'), self.importLandUseMap, False)
-        self._addmenuitem(self.landuseMenu, 'SetLandUse', self.tr('Set/edit land use map [raster]'),
-                          self.setRasterLanduse, False)
+        self._addmenuitem(self.landuseMenu, 'ImportLandUseMap', self.tr('Import land-use maps'), self.importLandUseMap, False)
         self._addmenuitem(self.landuseMenu, 'ConfigureLandUse', self.tr('Configure land-use classes'),
                           self.configureLandUseClasses, False)
 
@@ -536,12 +534,11 @@ class IdrAgraTools():
         self.mainMenu.addMenu(self.landuseMenu)
 
         self.irrigationMenu = self._addmenu(self.mainMenu, 'Irrigation', self.tr('Irrigation'), False)
-        self._addmenuitem(self.irrigationMenu, 'ImportWaterDistrictMap', self.tr('Import irrigation units map'), self.importWaterDistrictMap, False)
-        self._addmenuitem(self.irrigationMenu, 'importIrrMethMap', self.tr('Import irrigation methods map [vector]'),
+        self._addmenuitem(self.irrigationMenu, 'importIrrMethMap', self.tr('Import irrigation-method maps'),
                           self.importIrrMethMap, False)
-        self._addmenuitem(self.irrigationMenu, 'SetIrrMeth', self.tr('Set/edit irrigation map [raster]'), self.setRasterIrrmeth, False)
-        self._addmenuitem(self.irrigationMenu, 'ImportIrrigationMethods', self.tr('Import irrigation methods'),
+        self._addmenuitem(self.irrigationMenu, 'ImportIrrigationMethods', self.tr('Configure irrigation methods'),
                           self.importIrrigationMethods, False)
+        self._addmenuitem(self.irrigationMenu, 'ImportWaterDistrictMap', self.tr('Import irrigation units map'), self.importWaterDistrictMap, False)
 
         self._addmenuitem(self.irrigationMenu, 'ImportNodeMap', self.tr('Import node map'),  self.importNodes, False)
         self._addmenuitem(self.irrigationMenu, 'ImportLinkMap', self.tr('Import link map'), self.importLinks, False)
@@ -1518,56 +1515,126 @@ class IdrAgraTools():
 
     def importLandUseMap(self):
         wsLay = self.getVectorLayerByName('idr_usemap')
-        layList = self.getLayerList(geomTypeList=[QgsWkbTypes.PolygonGeometry])
-        from .forms.import_vector_dialog import ImportVectorDialog
-        dlg = ImportVectorDialog(self.iface.mainWindow(), layList=layList, fields=wsLay.fields(),
-                                 skipFields=['fid', 'id'], dateFld=['date'], settings=self.s,
-                                 title=self.tr('Import land use map'), allowReplace=True, landUseClasses=True,
-                                 fieldLabels={
-                                     'extid': self.tr('Land-use class ID'),
-                                     'name': self.tr('Class name (optional)'),
-                                 })
-        dlg.show()
-        result = dlg.exec()
-        # See if OK was pressed
-        res = []
-        if result == 1:
-            res = dlg.getData()
-            try:
-                overrides = self.landUseClassOverrides(res['lay'], wsLay, res['fieldDict'], res['classNames'])
-            except Exception as error:
-                QMessageBox.warning(self.iface.mainWindow(), self.tr('Unable to import land use'), str(error))
-                return
-            progress = IfaceProgress(self.iface)
-            self.importVector(
-                             fromLay=res['lay'], toLay=wsLay, fieldDict=res['fieldDict'], assignDate=res['assignDate'],
-                             saveEdit=res['saveEdit'],
-                             progress=progress, generatePolygonIds=True, replaceExisting=res['replaceExisting'],
-                             featureOverrides=overrides)
+        self.importTemporalMapSchedule(
+            wsLay, self.landUseTemporalOverrides, self.tr('Import land-use maps'),
+            self.tr('Unable to import land use'))
 
-    def landUseClassOverrides(self, sourceLayer, destinationLayer, fieldDict, useNames):
-        from .tools.landuse_library import positive_id, read_library, resolve_classes
+    def temporalMapLayers(self):
+        layers = self.getLayerList(geomTypeList=[QgsWkbTypes.PolygonGeometry])
+        for layer in QgsProject.instance().mapLayers().values():
+            if layer.type() == QgsMapLayer.RasterLayer:
+                name = layer.name()
+                baseName = name
+                suffix = 2
+                while name in layers:
+                    name = '%s (%s)' % (baseName, suffix)
+                    suffix += 1
+                layers[name] = layer
+        return layers
+
+    def importTemporalMapSchedule(self, destinationLayer, overrideFunction, title, errorTitle):
+        from .forms.import_temporal_maps_dialog import ImportTemporalMapsDialog
+        dlg = ImportTemporalMapsDialog(
+            self.iface.mainWindow(), self.temporalMapLayers(), self.temporalMapYears(),
+            title, self.s, self.existingTemporalMapYears(destinationLayer))
+        if dlg.exec() != 1:
+            return
+        data = dlg.getData()
+        if data['sourceType'] == 'raster':
+            try:
+                for item in data['maps']:
+                    polygonized = processing.run(
+                        'gdal:polygonize',
+                        {'INPUT': item['lay'], 'BAND': item['band'], 'FIELD': 'class_id',
+                         'EIGHT_CONNECTEDNESS': False, 'EXTRA': '',
+                         'OUTPUT': 'TEMPORARY_OUTPUT'})['OUTPUT']
+                    item['lay'] = processing.run(
+                        'native:dissolve',
+                        {'INPUT': polygonized, 'FIELD': ['class_id'],
+                         'SEPARATE_DISJOINT': False,
+                         'OUTPUT': 'TEMPORARY_OUTPUT'})['OUTPUT']
+                    item['idField'] = 'class_id'
+                    item['nameField'] = None
+            except Exception as error:
+                QMessageBox.warning(self.iface.mainWindow(), errorTitle, str(error))
+                return
+        self.importTemporalMaps(destinationLayer, data, overrideFunction, errorTitle)
+
+    def temporalMapYears(self):
+        years = self.SIMDIC.get('YEARS') or []
+        if years:
+            return years
+        try:
+            return range(int(self.SIMDIC['STARTYEAR']), int(self.SIMDIC['ENDYEAR']) + 1)
+        except (TypeError, ValueError):
+            return []
+
+    def importTemporalMaps(self, destinationLayer, data, overrideFunction, errorTitle):
+        maps = data['maps']
+        overwriteYears = data['overwriteYears']
+        if overwriteYears:
+            featureIds = [feature.id() for feature in destinationLayer.getFeatures()
+                          if self.temporalFeatureYear(feature) in overwriteYears]
+            if featureIds:
+                destinationLayer.startEditing()
+                if not destinationLayer.deleteFeatures(featureIds):
+                    destinationLayer.rollBack()
+                    QMessageBox.warning(self.iface.mainWindow(), errorTitle,
+                                        self.tr('Unable to remove the existing maps.'))
+                    return False
+                if not destinationLayer.commitChanges():
+                    QMessageBox.warning(self.iface.mainWindow(), errorTitle,
+                                        self.tr('Unable to save removal of the existing maps.'))
+                    return False
+
+        progress = IfaceProgress(self.iface)
+        for item in maps:
+            try:
+                overrides = overrideFunction(item['lay'], destinationLayer,
+                                             item['idField'], item['nameField'])
+            except Exception as error:
+                QMessageBox.warning(self.iface.mainWindow(), errorTitle, str(error))
+                return False
+            assignDate = None if item['year'] is None else '%s-01-01' % item['year']
+            success = self.importVector(
+                fromLay=item['lay'], toLay=destinationLayer, fieldDict={}, assignDate=assignDate,
+                saveEdit=True, progress=progress, generatePolygonIds=True,
+                replaceExisting=False, featureOverrides=overrides)
+            if not success:
+                return False
+        return True
+
+    def temporalFeatureYear(self, feature):
         from qgis.core import QgsVariantUtils
-        if 'extid' not in fieldDict:
-            raise ValueError(self.tr('Select the source column identifying land-use classes.'))
+        value = feature['date']
+        if QgsVariantUtils.isNull(value):
+            return None
+        yearValue = value.year if hasattr(value, 'year') else str(value)[:4]
+        return int(yearValue() if callable(yearValue) else yearValue)
+
+    def existingTemporalMapYears(self, layer):
+        return {self.temporalFeatureYear(feature) for feature in layer.getFeatures()}
+
+    def landUseTemporalOverrides(self, sourceLayer, destinationLayer, idField, nameField):
+        from .tools.landuse_library import read_library, resolve_class_identifiers
+        from qgis.core import QgsVariantUtils
         classes, _ = read_library(self.DBM.DBName)
         mapClasses = []
         for feature in destinationLayer.getFeatures():
             if not QgsVariantUtils.isNull(feature['extid']):
                 name = feature['name']
-                mapClasses.append((positive_id(feature['extid']),
+                mapClasses.append((int(feature['extid']),
                                    '' if QgsVariantUtils.isNull(name) else str(name)))
         features = list(sourceLayer.getSelectedFeatures() if sourceLayer.selectedFeatureCount()
                         else sourceLayer.getFeatures())
         values = []
         for feature in features:
-            value = feature[fieldDict['extid']]
-            name = feature[fieldDict['name']] if 'name' in fieldDict else None
-            values.append((None if QgsVariantUtils.isNull(value) else value,
-                           None if QgsVariantUtils.isNull(name) else name))
-        resolved = resolve_classes(values, classes, mapClasses, use_names=useNames)
-        return {feature.id(): {'extid': class_id, 'name': name}
-                for feature, (class_id, name) in zip(features, resolved)}
+            identifier = None if not idField or QgsVariantUtils.isNull(feature[idField]) else feature[idField]
+            name = None if not nameField or QgsVariantUtils.isNull(feature[nameField]) else feature[nameField]
+            values.append((identifier, name))
+        resolved = resolve_class_identifiers(values, classes, mapClasses)
+        return {feature.id(): {'extid': identifier, 'name': name}
+                for feature, (identifier, name) in zip(features, resolved)}
 
     def configureLandUseClasses(self):
         from .forms.configure_landuse import ConfigureLandUse
@@ -1646,25 +1713,78 @@ class IdrAgraTools():
 
     def importIrrMethMap(self):
         wsLay = self.getVectorLayerByName('idr_irrmap')
-        layList = self.getLayerList(geomTypeList=[QgsWkbTypes.PolygonGeometry])
-        from .forms.import_vector_dialog import ImportVectorDialog
-        dlg = ImportVectorDialog(self.iface.mainWindow(), layList=layList, fields=wsLay.fields(),
-                                 skipFields=['fid', 'id', 'name'], dateFld=[], settings=self.s,
-                                 title=self.tr('Import irrigation methods map'), allowReplace=True,
-                                 fieldLabels={
-                                     'extid': self.tr('Irrigation method ID'),
-                                 })
-        dlg.show()
-        result = dlg.exec()
-        # See if OK was pressed
-        res = []
-        if result == 1:
-            res = dlg.getData()
-            progress = IfaceProgress(self.iface)
-            self.importVector(
-                fromLay=res['lay'], toLay=wsLay, fieldDict=res['fieldDict'], assignDate=None,
-                saveEdit=res['saveEdit'],
-                progress=progress, generatePolygonIds=True, replaceExisting=res['replaceExisting'])
+        self.importTemporalMapSchedule(
+            wsLay, self.irrigationMethodTemporalOverrides,
+            self.tr('Import irrigation-method maps'),
+            self.tr('Unable to import irrigation methods map'))
+
+    def irrigationMethodTemporalOverrides(self, sourceLayer, destinationLayer, idField, nameField):
+        from qgis.core import QgsVariantUtils
+        from .tools.landuse_library import crop_id
+
+        namesById = {}
+        idsByName = {}
+        for feature in destinationLayer.getFeatures():
+            if QgsVariantUtils.isNull(feature['extid']):
+                continue
+            identifier = crop_id(feature['extid'])
+            name = '' if QgsVariantUtils.isNull(feature['name']) else str(feature['name']).strip()
+            if name:
+                if identifier in namesById and namesById[identifier] != name:
+                    raise ValueError(self.tr('Irrigation method ID %s has several names in the existing map.')
+                                     % identifier)
+                if name in idsByName and idsByName[name] != identifier:
+                    raise ValueError(self.tr('Irrigation method name "%s" has several IDs in the existing map.')
+                                     % name)
+                namesById[identifier] = name
+                idsByName[name] = identifier
+
+        usedIds = {crop_id(feature['extid']) for feature in destinationLayer.getFeatures()
+                   if not QgsVariantUtils.isNull(feature['extid'])}
+        nextId = max(usedIds | {0}) + 1
+        features = list(sourceLayer.getSelectedFeatures() if sourceLayer.selectedFeatureCount()
+                        else sourceLayer.getFeatures())
+        overrides = {}
+        for feature in features:
+            suppliedName = (str(feature[nameField]).strip()
+                            if nameField and not QgsVariantUtils.isNull(feature[nameField]) else '')
+            suppliedId = None
+            if idField and not QgsVariantUtils.isNull(feature[idField]):
+                try:
+                    suppliedId = crop_id(feature[idField])
+                except ValueError:
+                    raise ValueError(self.tr('Invalid irrigation method ID: %s') % feature[idField])
+
+            if suppliedName and suppliedId is not None:
+                if suppliedName in idsByName and idsByName[suppliedName] != suppliedId:
+                    raise ValueError(self.tr('Irrigation method name "%s" is also associated with ID %s.')
+                                     % (suppliedName, idsByName[suppliedName]))
+                if suppliedId in namesById and namesById[suppliedId] != suppliedName:
+                    raise ValueError(self.tr('Irrigation method ID %s is also associated with name "%s".')
+                                     % (suppliedId, namesById[suppliedId]))
+                identifier = suppliedId
+                name = suppliedName
+            elif suppliedName:
+                if suppliedName in idsByName:
+                    identifier = idsByName[suppliedName]
+                else:
+                    while nextId in usedIds:
+                        nextId += 1
+                    identifier = nextId
+                    nextId += 1
+                name = suppliedName
+            elif suppliedId is not None:
+                identifier = suppliedId
+                name = namesById.get(identifier, '')
+            else:
+                raise ValueError(self.tr('Every polygon needs an irrigation-method ID or name.'))
+
+            usedIds.add(identifier)
+            if name:
+                namesById[identifier] = name
+                idsByName[name] = identifier
+            overrides[feature.id()] = {'extid': identifier, 'name': name}
+        return overrides
 
     def importDomainMap(self):
         domLay = self.getVectorLayerByName('idr_domainmap')
@@ -3763,35 +3883,6 @@ class IdrAgraTools():
 
         def updatePar():
             self.SIMDIC['WATERTABLEMAP'] = dlg.getData()
-            self.updatePars()
-
-        dlg.closed.connect(updatePar)
-        dlg.show()
-
-    def setRasterLanduse(self):
-        dlg = ManageRastersDialog(iface= self.iface, assignTime = True,
-                                  rasterDict = self.SIMDIC['LANDUSEMAP'],
-                                  tableName='landuse',DBM = self.DBM)
-        dlg.rasterAdded.connect(lambda source, name: self.loadRaster(source, name, self.tr('Land use')))
-        dlg.rasterDeleted.connect(lambda source, name: self.unloadRaster(source, name))
-
-        def updatePar():
-            self.SIMDIC['LANDUSEMAP'] = dlg.getData()
-            self.updatePars()
-
-        dlg.closed.connect(updatePar)
-        dlg.show()
-
-
-    def setRasterIrrmeth(self):
-        dlg = ManageRastersDialog(iface= self.iface, assignTime = True,
-                                  rasterDict = self.SIMDIC['IRRMETHMAP'],
-                                  tableName='irrmeth',DBM = self.DBM)
-        dlg.rasterAdded.connect(lambda source, name: self.loadRaster(source, name, self.tr('Land use')))
-        dlg.rasterDeleted.connect(lambda source, name: self.unloadRaster(source, name))
-
-        def updatePar():
-            self.SIMDIC['IRRMETHMAP'] = dlg.getData()
             self.updatePars()
 
         dlg.closed.connect(updatePar)

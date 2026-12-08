@@ -24,7 +24,7 @@ class ImportIrrigationMethods(QDialog):
         self.layers = layers
         self.settings = settings
         self.required_ids = sorted(required_ids)
-        self.setWindowTitle(self.tr('Import irrigation methods'))
+        self.setWindowTitle(self.tr('Configure irrigation methods'))
 
         layout = QVBoxLayout(self)
         controls = QHBoxLayout()

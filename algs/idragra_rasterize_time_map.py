@@ -44,6 +44,7 @@ from qgis.core import (QgsProcessing,
 						QgsFeatureRequest,
 						QgsVectorFileWriter)
 import os
+import shutil
 
 class IdragraRasterizeTimeMap(QgsProcessingAlgorithm):
 	"""
@@ -212,9 +213,15 @@ class IdragraRasterizeTimeMap(QgsProcessingAlgorithm):
 		res = []
 		yearList.sort()
 		algResults = None
+		lastDestFile = None
 
 		for y in yearList:
 			feedback.pushInfo(self.tr('Processing year: %s' % y))
+			if y=='':
+				destFile = os.path.join(destFolder, nameFormat + '.asc')
+			else:
+				destFile = os.path.join(destFolder, nameFormat + '_%s.asc'%y)
+
 			if y != '':
 				yearQuery = QgsExpression(" \"%s\" ilike '%s' "%(timeFld,y+'%'))
 			else:
@@ -224,6 +231,13 @@ class IdragraRasterizeTimeMap(QgsProcessingAlgorithm):
 			ids = ([k.id() for k in selection])
 
 			if len(ids)==0:
+				if y != '' and lastDestFile and os.path.isfile(lastDestFile):
+					self.FEEDBACK.reportError(self.tr('Unable to find valid data for year %s, using the previous map ...')%y,False)
+					shutil.copyfile(lastDestFile, destFile)
+					res.append(destFile)
+					lastDestFile = destFile
+					continue
+
 				# repeat selection using empty default values
 				self.FEEDBACK.reportError (self.tr('Unable to find valid data for year %s, trying with undateable shapes ...')%y,False)
 				yearQuery = QgsExpression(" \"%s\" is NULL " %timeFld)  # select all null values
@@ -256,11 +270,6 @@ class IdragraRasterizeTimeMap(QgsProcessingAlgorithm):
 
 			del writer
 
-			if y=='':
-				destFile = os.path.join(destFolder, nameFormat + '.asc')
-			else:
-				destFile = os.path.join(destFolder, nameFormat + '_%s.asc'%y)
-
 			# first year rasterization
 			if not algResults:
 				algResults = processing.run("gdal:rasterize",
@@ -286,6 +295,7 @@ class IdragraRasterizeTimeMap(QgsProcessingAlgorithm):
 							{'INPUT': algResults['OUTPUT'], 'DIGITS': digits,
 							 'OUTPUT': destFile},
 							context=None, feedback=feedback, is_child_algorithm=False)
+			lastDestFile = destFile
 			# replace rasterization with over burn
 
 			# algResults = processing.run("gdal:rasterize",

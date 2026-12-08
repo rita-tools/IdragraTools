@@ -47,44 +47,46 @@ def read_library(path):
     return classes, crops
 
 
-def resolve_classes(values, existing, map_classes=(), use_names=False):
-    """Return one (class ID, name) per source polygon; reuse name IDs on append."""
+def resolve_class_identifiers(values, existing, map_classes=()):
+    """Resolve optional (ID, name) pairs, preferring a supplied class name."""
+    values = list(values)
     names_by_id = {key: record['name'] for key, record in existing.items()}
     names_to_ids = {}
     for key, name in list(names_by_id.items()) + list(map_classes):
+        name = '' if name is None else str(name).strip()
         if name:
-            name = str(name).strip()
             names_to_ids.setdefault(name, set()).add(key)
             names_by_id.setdefault(key, name)
-    used = set(existing) | {key for key, _ in map_classes}
+    supplied_ids = {positive_id(identifier) for identifier, _name in values
+                    if identifier is not None and str(identifier).strip()}
+    used = set(existing) | {key for key, _name in map_classes} | supplied_ids
     next_id = max(used | {0}) + 1
     resolved = []
-    source_names = {}
-    for value, label in values:
-        if use_names:
-            name = '' if value is None else str(value).strip()
-            if not name:
-                raise ValueError('Every imported polygon needs a land-use class name.')
+    for identifier_value, name_value in values:
+        name = '' if name_value is None else str(name_value).strip()
+        if name:
             matches = names_to_ids.get(name, set())
             if len(matches) > 1:
-                raise ValueError('Class name "%s" belongs to several IDs; import using IDs instead.' % name)
+                raise ValueError('Class name "%s" belongs to several IDs.' % name)
             if matches:
-                class_id = next(iter(matches))
+                identifier = next(iter(matches))
+            elif identifier_value is not None and str(identifier_value).strip():
+                identifier = positive_id(identifier_value)
             else:
-                class_id = positive_id(next_id)
+                while next_id in used:
+                    next_id += 1
+                identifier = positive_id(next_id)
                 next_id += 1
-                names_to_ids[name] = {class_id}
+            if identifier in names_by_id and names_by_id[identifier] != name:
+                raise ValueError('Class ID %s belongs to several names.' % identifier)
+            names_to_ids.setdefault(name, set()).add(identifier)
+            names_by_id[identifier] = name
         else:
-            class_id = positive_id(value)
-            name = str(label).strip() if label is not None else ''
-            if name:
-                if class_id in source_names and source_names[class_id] != name:
-                    raise ValueError('Conflicting names for map class %s.' % class_id)
-                source_names[class_id] = name
-        resolved.append((class_id, name))
-    # Apply a supplied name consistently even if some polygons had a blank label.
-    return [(key, name or source_names.get(key) or names_by_id.get(key) or 'Land use %s' % key)
-            for key, name in resolved]
+            identifier = positive_id(identifier_value)
+            name = names_by_id.get(identifier) or 'Land use %s' % identifier
+        used.add(identifier)
+        resolved.append((identifier, name))
+    return resolved
 
 
 def save_assignments(path, assignments):
