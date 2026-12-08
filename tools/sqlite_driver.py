@@ -1402,25 +1402,33 @@ class SQLiteDriver(QObject):
 		tableList = ['ws_tmax', 'ws_tmin', 'ws_ptot', 'ws_umax',
 					 'ws_umin', 'ws_vmed', 'ws_rgcorr']
 		gaps = {}
+		if not yearList:
+			return gaps
 		try:
 			self.startConnection()
 			self.cur.execute('SELECT id, name FROM idr_weather_stations ORDER BY id')
 			stations = self.cur.fetchall()
+			stationIds = [stationId for stationId, _stationName in stations]
+			expectedDays = {year: (date(year + 1, 1, 1) - date(year, 1, 1)).days
+							for year in yearList}
+			incomplete = set()
+			for tableName in tableList:
+				sql = ("SELECT wsid, substr(timestamp, 1, 4), "
+					   "count(DISTINCT date(timestamp)) FROM [%s] "
+					   "WHERE recval IS NOT NULL AND recval != '' "
+					   "AND substr(timestamp, 1, 4) BETWEEN ? AND ? "
+					   "GROUP BY wsid, substr(timestamp, 1, 4)") % tableName
+				self.cur.execute(sql, (str(min(yearList)), str(max(yearList))))
+				counts = {(stationId, int(year)): count
+						  for stationId, year, count in self.cur.fetchall()
+						  if year and year.isdigit() and int(year) in expectedDays}
+				for stationId in stationIds:
+					for year, numDays in expectedDays.items():
+						if counts.get((stationId, year), 0) != numDays:
+							incomplete.add((stationId, year))
+
 			for stationId, stationName in stations:
-				missingYears = []
-				for year in yearList:
-					expectedDays = (date(year + 1, 1, 1) - date(year, 1, 1)).days
-					complete = True
-					for tableName in tableList:
-						sql = ("SELECT count(DISTINCT date(timestamp)) FROM [%s] "
-							   "WHERE wsid = ? AND strftime('%%Y', timestamp) = ? "
-							   "AND recval IS NOT NULL AND recval != ''") % tableName
-						self.cur.execute(sql, (stationId, str(year)))
-						if self.cur.fetchone()[0] != expectedDays:
-							complete = False
-							break
-					if not complete:
-						missingYears.append(year)
+				missingYears = [year for year in yearList if (stationId, year) in incomplete]
 				if missingYears:
 					gaps['%s [%s]' % (stationName, stationId)] = missingYears
 		except Exception as e:
