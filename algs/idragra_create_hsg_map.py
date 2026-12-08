@@ -45,6 +45,7 @@ import processing
 import numpy as np
 import os
 from ..tools.compact_dataset import getRasterInfos
+from ..tools.suppress_child_feedback import SuppressChildFeedback
 
 class IdragraCreateHSGMap(QgsProcessingAlgorithm):
 	"""
@@ -209,10 +210,11 @@ class IdragraCreateHSGMap(QgsProcessingAlgorithm):
 		watertable = self.parameterAsRasterLayer(parameters, self.WATERTABLE, context)
 
 		hsgMap = self.parameterAsOutputLayer(parameters, self.OUTPUT, context)
-		# hsgMap = self.parameterAsFileOutput(parameters, self.OUTPUT, context)
+
+		#%PS%: silence noisy messages from the reclassifybytable algorithms we are going to call
+		childFeedback = SuppressChildFeedback(feedback)
 
 		# make lookup tables
-		feedback.pushInfo(self.tr('Initializing lookup tables ...'))
 		feedback.setProgress(10)
 		maxDepthLT = []
 		minksat50LT = []
@@ -224,14 +226,13 @@ class IdragraCreateHSGMap(QgsProcessingAlgorithm):
 			minksat60LT += [feat[soilidFld], feat[soilidFld], feat[minksat60Fld]]
 			minksat100LT += [feat[soilidFld], feat[soilidFld], feat[minksat100Fld]]
 
-		feedback.pushInfo(self.tr('Assigning parameters to soil map ...'))
 		feedback.setProgress(20)
 		# make max depth map
 		algResults = processing.run("native:reclassifybytable",
 					   {'INPUT_RASTER': soilmap, 'RASTER_BAND': 1,
 						'TABLE': maxDepthLT, 'NO_DATA': -9999, 'RANGE_BOUNDARIES': 2,
 						'NODATA_FOR_MISSING': True, 'DATA_TYPE': 5, 'OUTPUT': 'TEMPORARY_OUTPUT'},
-									context=context, feedback=feedback, is_child_algorithm=True)
+									context=context, feedback=childFeedback, is_child_algorithm=True)
 		maxDepthLay = algResults['OUTPUT']
 
 		# make max ksat 50 map
@@ -239,7 +240,7 @@ class IdragraCreateHSGMap(QgsProcessingAlgorithm):
 					   {'INPUT_RASTER': soilmap, 'RASTER_BAND': 1,
 						'TABLE': minksat50LT, 'NO_DATA': -9999, 'RANGE_BOUNDARIES': 2,
 						'NODATA_FOR_MISSING': True, 'DATA_TYPE': 5, 'OUTPUT': 'TEMPORARY_OUTPUT'},
-									context=context, feedback=feedback, is_child_algorithm=True)
+									context=context, feedback=childFeedback, is_child_algorithm=True)
 		minksat50Lay = algResults['OUTPUT']
 
 		# make max ksat 60 map
@@ -247,7 +248,7 @@ class IdragraCreateHSGMap(QgsProcessingAlgorithm):
 									{'INPUT_RASTER': soilmap, 'RASTER_BAND': 1,
 									 'TABLE': minksat60LT, 'NO_DATA': -9999, 'RANGE_BOUNDARIES': 2,
 									 'NODATA_FOR_MISSING': True, 'DATA_TYPE': 5, 'OUTPUT': 'TEMPORARY_OUTPUT'},
-									context=context, feedback=feedback, is_child_algorithm=True)
+									context=context, feedback=childFeedback, is_child_algorithm=True)
 		minksat60Lay = algResults['OUTPUT']
 
 		# make max ksat 100 map
@@ -255,12 +256,11 @@ class IdragraCreateHSGMap(QgsProcessingAlgorithm):
 									{'INPUT_RASTER': soilmap, 'RASTER_BAND': 1,
 									 'TABLE': minksat100LT, 'NO_DATA': -9999, 'RANGE_BOUNDARIES': 2,
 									 'NODATA_FOR_MISSING': True, 'DATA_TYPE': 5, 'OUTPUT': 'TEMPORARY_OUTPUT'},
-									context=context, feedback=feedback, is_child_algorithm=True)
+									context=context, feedback=childFeedback, is_child_algorithm=True)
 		minksat100Lay = algResults['OUTPUT']
 
 		wtdepth = ''
 		if elevation and watertable:
-			feedback.pushInfo(self.tr('Calculating water table depth ...'))
 			feedback.setProgress(40)
 			# make watertable depth
 			entries = []
@@ -290,7 +290,6 @@ class IdragraCreateHSGMap(QgsProcessingAlgorithm):
 		else:
 			feedback.reportError(self.tr('Unable to calculate water table depth.'), False)
 
-		feedback.pushInfo(self.tr('Loading matrix ...'))
 		feedback.setProgress(50)
 		# get array from soild id layer
 		# soilidArray = self.convertRasterToNumpyArray(soilmap.source())
@@ -321,7 +320,6 @@ class IdragraCreateHSGMap(QgsProcessingAlgorithm):
 		cm2m = 0.01
 		nms2cmh = 3600.0/(10*1000)
 
-		feedback.pushInfo(self.tr('Run classification ...'))
 		feedback.setProgress(75)
 		# assign HSG code:
 		# A=1, B=2, C=3 and D=4
@@ -359,9 +357,6 @@ class IdragraCreateHSGMap(QgsProcessingAlgorithm):
 		hsgArray[(wtDepthArray > 100.0 * cm2m)*(minksat100Array <= 10.0 * nms2cmh)*(minksat100Array > 1.0 * nms2cmh)] = 3
 		hsgArray[(wtDepthArray > 100.0 * cm2m)*(minksat100Array <= 1.0 * nms2cmh)] = 4
 
-		feedback.pushInfo(self.tr('HSG range: %s - %s')%(np.nanmin(hsgArray),np.nanmax(hsgArray)))
-
-
 		# hsgArray[np.logical_and(np.logical_and(maxDepthArray >= 50.0 * cm2m, maxDepthArray <= 100.0 * cm2m),
 		# 						np.logical_and( wtDepthArray >= 60.0 * cm2m, minksat50Array > 40.0 * nms2cmh))] = 1
 		# hsgArray[np.logical_and(maxDepthArray >= 50.0 * cm2m, maxDepthArray <= 100.0 * cm2m, wtDepthArray >= 60.0 * cm2m,
@@ -388,7 +383,6 @@ class IdragraCreateHSGMap(QgsProcessingAlgorithm):
 		# 						minksat100Array <= 1.0 * nms2cmh)] = 4
 		# save array to map
 		# get raster georeferencing parameters
-		feedback.pushInfo(self.tr('Saving output ...'))
 		feedback.setProgress(90)
 		geoDict = getRasterInfos(soilmap.source())
 		#feedback.pushInfo(self.tr('Georeference parameters: %s') % str(geoDict))
@@ -484,8 +478,6 @@ class IdragraCreateHSGMap(QgsProcessingAlgorithm):
 
 			# f.write('projection ' + str(self.hd.prj) + '\n')
 			# f.write('notes ' + str(self.hd.note))
-			# TODO: this line causes memory issue, probably because self.progress is lost
-			self.FEEDBACK.pushInfo(self.tr('Grid exported to %s')%(filename))
 		except Exception as e:
 			# print 'Cannot save file: %s' %filename
 			self.FEEDBACK.reportError(self.tr('Cannot save to %s because %s') % (filename, str(e)))

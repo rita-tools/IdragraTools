@@ -190,8 +190,6 @@ class IdragraCreatePreHSGTable(QgsProcessingAlgorithm):
 		uniqueSoilIds = list(set(soilidList))
 		uniqueSoilIds.sort()
 
-		self.FEEDBACK.pushInfo(self.tr('Processing the following soil codes: %s' % (str(uniqueSoilIds))))
-
 		# prepare the destination field
 		fldList = QgsFields()
 		fldList.append(QgsField(soilidFld, QVariant.Int))

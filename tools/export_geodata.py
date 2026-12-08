@@ -35,6 +35,7 @@ from qgis import processing
 from qgis.core import QgsVectorLayer, QgsFeatureRequest, QgsRasterLayer
 from .check_value import checkValue
 from .gis_grid import GisGrid
+from .suppress_child_feedback import SuppressChildFeedback
 from .write_pars_to_template import writeParsToTemplate
 from datetime import date
 
@@ -162,14 +163,15 @@ class Exporter(QObject):
 									context=None, feedback=self.feedback, is_child_algorithm=False)
 
 		# HSG MAP
-		self.feedback.pushInfo(self.tr('Exporting HSG map'))
+		self.feedback.pushInfo(self.tr('Creating hydrologic soil group map...'))
 		self.feedback.setProgress(70.0)
+		hsgFeedback = SuppressChildFeedback(self.feedback)
 
 		self.algResults1 = processing.run("idragratools:IdragraCreatePreHSGTable",
 								   {'SOURCE_TABLE': sourceTable,
 									'SOILID_FLD': 'soilid', 'MAXDEPTH_FLD': 'maxdepth', 'KSAT_FLD': 'ksat',
 									'OUT_TABLE': 'TEMPORARY_OUTPUT'},
-									context=None, feedback=self.feedback, is_child_algorithm=False)
+									context=None, feedback=hsgFeedback, is_child_algorithm=False)
 
 		self.algResults2 = processing.run("gdal:rasterize",
 									{'INPUT': soilMap, 'FIELD': 'extid', 'BURN': 0,
@@ -178,7 +180,7 @@ class Exporter(QObject):
 									 'NODATA': -9999, 'OPTIONS': '', 'DATA_TYPE': 4, 'INIT': -9999, 'INVERT': False,
 									 'EXTRA': '',
 									 'OUTPUT': 'TEMPORARY_OUTPUT'},
-									context=None, feedback=self.feedback, is_child_algorithm=False
+									context=None, feedback=hsgFeedback, is_child_algorithm=False
 									)
 
 		fileName = os.path.join(outPath, 'hydr_group' + '.asc')
@@ -198,7 +200,7 @@ class Exporter(QObject):
 									'MIN_KS100': 'minksat100', 'SOIL_MAP': self.algResults2['OUTPUT'],
 									'ELEVATION': dtm,
 									'WATERTABLE': waterTableFirst, 'OUTPUT': fileName},
-									context=None, feedback=self.feedback, is_child_algorithm=False)
+									context=None, feedback=hsgFeedback, is_child_algorithm=False)
 
 		self.feedback.pushInfo(self.tr('Exporting land uses'))
 		self.feedback.setProgress(80.0)

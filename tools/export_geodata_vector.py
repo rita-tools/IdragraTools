@@ -33,6 +33,7 @@ from datetime import date
 from qgis.PyQt.QtCore import QObject, QVariant
 from qgis import processing
 from qgis.core import QgsRasterLayer, QgsVectorLayer, QgsField
+from tools.suppress_child_feedback import SuppressChildFeedback
 from tools.write_pars_to_template import writeParsToTemplate
 
 class ExportGeodataVector(QObject):
@@ -240,14 +241,15 @@ class ExportGeodataVector(QObject):
             break
 
         # HSG MAP
-        self.feedback.pushInfo(self.tr('Exporting HSG map'))
+        self.feedback.pushInfo(self.tr('Creating hydrologic soil group map...'))
         self.feedback.setProgress(70.0)
+        hsg_feedback = SuppressChildFeedback(self.feedback)
 
         self.algResults2 = processing.run("idragratools:IdragraCreatePreHSGTable",
                                           {'SOURCE_TABLE': sourceTable,
                                            'SOILID_FLD': 'soilid', 'MAXDEPTH_FLD': 'maxdepth', 'KSAT_FLD': 'ksat',
                                            'OUT_TABLE': 'TEMPORARY_OUTPUT'},
-                                          context=None, feedback=self.feedback, is_child_algorithm=False)
+                                          context=None, feedback=hsg_feedback, is_child_algorithm=False)
 
         # link to table
         # save output to file
@@ -260,7 +262,7 @@ class ExportGeodataVector(QObject):
             'FIELDS_TO_COPY': ['maxsoildepth', 'minksat50', 'minksat60', 'minksat100'],
             'METHOD': 1,
             'DISCARD_NONMATCHING': False, 'PREFIX': '', 'OUTPUT': final_url},
-                                         context=None, feedback=self.feedback, is_child_algorithm=False)
+                                         context=None, feedback=hsg_feedback, is_child_algorithm=False)
 
         # add hydrological group
         layer = QgsVectorLayer(final_file, "Domain", "ogr")
