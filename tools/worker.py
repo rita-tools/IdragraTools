@@ -30,7 +30,7 @@ __revision__ = '$Format:%H$'
 
 import traceback
 from qgis.PyQt import QtCore
-from qgis.core import QgsProcessingFeedback
+from qgis.core import QgsProcessingFeedback, QgsProcessingUtils
 
 class Worker(QgsProcessingFeedback):#(QtCore.QObject):
 	finished = QtCore.pyqtSignal()
@@ -63,11 +63,21 @@ class Worker(QgsProcessingFeedback):#(QtCore.QObject):
 	def pushInfo(self, text,error = False):
 		if error:
 			self.error(text)
-		else:
+		elif not self._containsTemporaryPath(text):
 			self.setConsoleInfo(text)
 
 	def pushCommandInfo(self, text):
-		self.reportMessage.emit(self.decode(text), 'gray')
+		if not self._containsTemporaryPath(text):
+			self.reportMessage.emit(self.decode(text), 'gray')
+
+	#%PS%: returns True if text contains a path to QGIS's temporary processing folder (we do not need to print these messages normally)
+	def _containsTemporaryPath(self, text):
+		tempPath = QgsProcessingUtils.tempFolder()
+		if not tempPath: # Temporary folder is not set
+			return False
+		normalizedText = str(self.decode(text)).replace('\\', '/').lower()
+		normalizedTempPath = tempPath.replace('\\', '/').lower()
+		return normalizedTempPath in normalizedText # True if text contains the path
 
 	def setConsoleInfo(self,text):
 		self.reportMessage.emit(self.decode(text) ,'gray')
