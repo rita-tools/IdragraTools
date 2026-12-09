@@ -63,7 +63,7 @@ class Worker(QgsProcessingFeedback):#(QtCore.QObject):
 	def pushInfo(self, text,error = False):
 		if error:
 			self.error(text)
-		elif not self._containsTemporaryPath(text):
+		elif not self._containsTemporaryPath(text) and not self._isRoutineProcessingMessage(text):
 			self.setConsoleInfo(text)
 
 	def pushCommandInfo(self, text):
@@ -78,6 +78,14 @@ class Worker(QgsProcessingFeedback):#(QtCore.QObject):
 		normalizedText = str(self.decode(text)).replace('\\', '/').lower()
 		normalizedTempPath = tempPath.replace('\\', '/').lower()
 		return normalizedTempPath in normalizedText # True if text contains the path
+
+	#%PS%: Suppress very specific messages that are not useful to the user
+	def _isRoutineProcessingMessage(self, text):
+		return str(self.decode(text)).strip() in {
+			'GDAL command:',
+			'GDAL command output:',
+			'Process completed successfully'
+		}
 
 	def setConsoleInfo(self,text):
 		self.reportMessage.emit(self.decode(text) ,'gray')
