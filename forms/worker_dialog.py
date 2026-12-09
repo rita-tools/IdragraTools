@@ -32,6 +32,7 @@ import html
 import time
 from qgis.PyQt.QtCore import *
 from qgis.PyQt.QtGui import *
+from qgis.PyQt.QtGui import QTextCursor
 from qgis.PyQt import uic
 from qgis.PyQt.QtWidgets import QDialog,QApplication
 	
@@ -75,13 +76,22 @@ class WorkerDialog(QDialog):
 			#~ htmlText = self._console.toHtml()
 			#~ htmlText += text
 			#~ self._console.setHtml(htmlText)
-			textCursor = self.REP_TB.textCursor()
-			textCursor.movePosition(QTextCursor.End)
-			self.REP_TB.setTextCursor(textCursor)
-			self.REP_TB.insertHtml(text)
-			# scroll to the end
 			sb = self.REP_TB.verticalScrollBar()
-			sb.setValue(sb.maximum())
+
+			#%PS%: Only make the screen follow new output lines if we are already at the bottom and not selecting anything
+			scrollPosition = sb.value()
+			visibleCursor = self.REP_TB.textCursor()
+			followOutput = scrollPosition >= sb.maximum() and not visibleCursor.hasSelection()
+
+			appendCursor = QTextCursor(self.REP_TB.document())
+			appendCursor.movePosition(QTextCursor.End)
+			appendCursor.insertHtml(text)
+
+			self.REP_TB.setTextCursor(visibleCursor)
+			if followOutput:
+				sb.setValue(sb.maximum())
+			else:
+				sb.setValue(scrollPosition) #%PS%: keep the current scroll position otherwise
 	
 	@QtCore.pyqtSlot()
 	def enableOK(self):
