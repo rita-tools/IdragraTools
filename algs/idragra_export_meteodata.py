@@ -187,7 +187,7 @@ class IdragraExportMeteodata(QgsProcessingAlgorithm):
 		if not os.path.exists(datFolder):
 			os.makedirs(datFolder)
 		else:
-			feedback.pushInfo(self.tr('"meteo_data" folder already exists. Output files will be overwritten.'))
+			feedback.pushInfo(self.tr('Directory "meteo_data" already exists and will be overwritten'))
 		
 		nFeat = vectorLay.featureCount()
 		layName = vectorLay.sourceName()

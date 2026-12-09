@@ -301,7 +301,6 @@ class IdragraCalcWaterDepth(QgsProcessingAlgorithm):
 		res = calc.processCalculation(self.FEEDBACK)
 		if res > 0: self.FEEDBACK.reportError(self.tr('Unable to resolve the formula'))
 		# save file
-		feedback.pushInfo(self.tr('Saving output ...'))
 		feedback.setProgress(90)
 
 		processing.run("idragratools:IdragraSaveAscii",

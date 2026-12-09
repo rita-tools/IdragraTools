@@ -66,32 +66,35 @@ class WorkerDialog(QDialog):
 	
 	@QtCore.pyqtSlot(str,str)
 	def setText(self, text,col= None):
-		if text != '':
+		if text == '':
+			text = '<br>'
+		else:
 			text = html.escape(text).replace('\n', '<br>')
 			if col is None:
 				text = '%s<br>'%text
+			elif col == 'section': #%PS%: Section header written in bold
+				execTime = time.strftime("%H:%M:%S")
+				text = '<b>%s - %s</b><br>' % (execTime, text)
 			else:
 				execTime = time.strftime("%H:%M:%S")
 				text = '<font color="%s">%s - %s</font><br>' %(col,execTime,text)
-			#~ htmlText = self._console.toHtml()
-			#~ htmlText += text
-			#~ self._console.setHtml(htmlText)
-			sb = self.REP_TB.verticalScrollBar()
 
-			#%PS%: Only make the screen follow new output lines if we are already at the bottom and not selecting anything
-			scrollPosition = sb.value()
-			visibleCursor = self.REP_TB.textCursor()
-			followOutput = scrollPosition >= sb.maximum() and not visibleCursor.hasSelection()
+		sb = self.REP_TB.verticalScrollBar()
 
-			appendCursor = QTextCursor(self.REP_TB.document())
-			appendCursor.movePosition(QTextCursor.End)
-			appendCursor.insertHtml(text)
+		#%PS%: Only make the screen follow new output lines if we are already at the bottom and not selecting anything
+		scrollPosition = sb.value()
+		visibleCursor = self.REP_TB.textCursor()
+		followOutput = scrollPosition >= sb.maximum() and not visibleCursor.hasSelection()
 
-			self.REP_TB.setTextCursor(visibleCursor)
-			if followOutput:
-				sb.setValue(sb.maximum())
-			else:
-				sb.setValue(scrollPosition) #%PS%: keep the current scroll position otherwise
+		appendCursor = QTextCursor(self.REP_TB.document())
+		appendCursor.movePosition(QTextCursor.End)
+		appendCursor.insertHtml(text)
+
+		self.REP_TB.setTextCursor(visibleCursor)
+		if followOutput:
+			sb.setValue(sb.maximum())
+		else:
+			sb.setValue(scrollPosition) #%PS%: keep the current scroll position otherwise
 	
 	@QtCore.pyqtSlot()
 	def enableOK(self):

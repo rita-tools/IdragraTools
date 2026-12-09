@@ -43,6 +43,7 @@ import processing
 import os
 from ..tools.import_from_csv import *
 from ..tools.compact_dataset import getRasterInfos
+from ..tools.suppress_child_feedback import SuppressChildFeedback
 
 class IdragraRasterizeMaptable(QgsProcessingAlgorithm):
 	"""
@@ -217,6 +218,7 @@ class IdragraRasterizeMaptable(QgsProcessingAlgorithm):
 		## 'ncols': ncols, 'nrows':nrows, 'ncells':ncells, 'proj':proj, 'xllcorner':xll, 'yllcorner':yll, 'dx':dx, 'dy':dy, 'cellsize':dx, 'nodata':-9999.0
 
 		# join vector with table first
+		joinFeedback = SuppressChildFeedback(feedback)
 		self.algresult = processing.run("qgis:joinattributestable",
 				{ 'DISCARD_NONMATCHING' : True,
 					'FIELD' : vectorFld,
@@ -227,7 +229,7 @@ class IdragraRasterizeMaptable(QgsProcessingAlgorithm):
 					'METHOD' : 1,
 					'OUTPUT' : 'TEMPORARY_OUTPUT',
 					'PREFIX' : '' },
-				context=context, feedback=feedback, is_child_algorithm=True)
+				context=context, feedback=joinFeedback, is_child_algorithm=True)
 
 		#joinedLay = self.algresult['OUTPUT']
 
@@ -266,7 +268,6 @@ class IdragraRasterizeMaptable(QgsProcessingAlgorithm):
 			# 									'DATA_TYPE':0,
 			# 									'OUTPUT':outPath},
 			# 				context=context, feedback=feedback, is_child_algorithm=True)
-			feedback.pushInfo(self.tr('Saving to file %s' % outPath))
 			processing.run("idragratools:IdragraSaveAscii",
 						   {'INPUT': self.algresult2['OUTPUT'], 'DIGITS': 6,
 							'OUTPUT': outPath},

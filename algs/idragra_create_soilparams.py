@@ -220,9 +220,10 @@ class IdragraSoilParams(QgsProcessingAlgorithm):
 		except Exception as e:
 			self.FEEDBACK.reportError(self.tr('Unable to parse %s parameter.') % self.DEPTHS, True)
 
-		self.FEEDBACK.pushInfo(self.tr('Processing the following soil depths: %s' % (str(aggrDepths))))
-
 		aggrDepths = np.cumsum(aggrDepths).tolist()
+		depthIntervals = ['%g-%g m' % (aggrDepths[i], aggrDepths[i + 1])
+						  for i in range(len(aggrDepths) - 1)]
+		self.FEEDBACK.pushInfo(self.tr('Aggregating soil parameters by depth: %s') % ', '.join(depthIntervals))
 
 		# get value from source table
 		soilidList = []
@@ -246,8 +247,6 @@ class IdragraSoilParams(QgsProcessingAlgorithm):
 		#print('soilidList',soilidList)
 		uniqueSoilIds = list(set(soilidList))
 		uniqueSoilIds.sort()
-
-		self.FEEDBACK.pushInfo(self.tr('Processing the following soil codes: %s'%(str(uniqueSoilIds))))
 
 		# prepare the destination field
 		fldList = QgsFields()
@@ -286,6 +285,7 @@ class IdragraSoilParams(QgsProcessingAlgorithm):
 		# apply selected aggregation function
 		c=0
 		for i in uniqueSoilIds:
+			self.FEEDBACK.pushInfo(self.tr('Processing soil id: %s' % str(i)))
 			feat = QgsFeature(fldList)
 			feat[soilidFld] = i
 			selData = data[np.where(data[:,0]==i),:][0]

@@ -81,11 +81,18 @@ class Worker(QgsProcessingFeedback):#(QtCore.QObject):
 
 	#%PS%: Suppress very specific messages that are not useful to the user
 	def _isRoutineProcessingMessage(self, text):
-		return str(self.decode(text)).strip() in {
-			'GDAL command:',
-			'GDAL command output:',
-			'Process completed successfully'
-		}
+		message = str(self.decode(text)).strip()
+		return (
+			message in {
+				'GDAL command:',
+				'GDAL command output:',
+				'Process completed successfully'
+			}
+			or (message.startswith('Results: {') and '.QtCore.QObject object at 0x' in message)
+			or message.startswith("Results: {'OUT_TABLE': 'Output_table_")
+			or message.startswith("Results: {'NUMOFEXPORTEDRASTER':")
+			or 'cannot be exactly burned to an output band of type Float32' in message
+		)
 
 	def setConsoleInfo(self,text):
 		self.reportMessage.emit(self.decode(text) ,'gray')
@@ -97,12 +104,15 @@ class Worker(QgsProcessingFeedback):#(QtCore.QObject):
 		if stopFlag:
 			self.reportMessage.emit(self.decode(text), 'red')
 			self.stop()
-		else:
+		elif not self._isRoutineProcessingMessage(text): #%PS%: ignore errors like "Attribute value ... of feature ... cannot be exactly burned to an output band of type Float32."
 			self.reportMessage.emit(self.decode(text), 'blue')
 	
 	def setText(self, text):
 		self.reportMessage.emit(self.decode(text) ,'gray')
-		
+
+	def setSection(self, text):
+		self.reportMessage.emit(self.decode(text), 'section')
+
 	def setInfo(self,text, error=False):
 		if error:
 			self.error(text)

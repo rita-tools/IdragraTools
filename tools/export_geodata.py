@@ -135,6 +135,8 @@ class Exporter(QObject):
 									 'TFC_FLD':'theta_fc','TWP_FLD':'theta_wp','TR_FLD':'theta_r','TS_FLD':'theta_sat',
 									 'DEPTHS':depths,'OUT_TABLE':'TEMPORARY_OUTPUT'},
 									context=None, feedback=self.feedback, is_child_algorithm=False)
+		self.feedback.pushInfo(self.tr('Soil parameters have succesfully been aggregated into two layers of %s and %s m')
+								% (str(depthList[0]), str(depthList[1])))
 
 		# export to maps
 		self.algResults =  processing.run("idragratools:IdragraRasterizeMaptable",
@@ -201,6 +203,7 @@ class Exporter(QObject):
 									'ELEVATION': dtm,
 									'WATERTABLE': waterTableFirst, 'OUTPUT': fileName},
 									context=None, feedback=hsgFeedback, is_child_algorithm=False)
+		self.feedback.pushInfo(self.tr('Grid exported to %s') % fileName)
 
 		self.feedback.pushInfo(self.tr('Exporting land uses'))
 		self.feedback.setProgress(80.0)

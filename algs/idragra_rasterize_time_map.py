@@ -226,7 +226,10 @@ class IdragraRasterizeTimeMap(QgsProcessingAlgorithm):
 			return feature if iterator.nextFeature(feature) else None
 
 		for y in yearList:
-			feedback.pushInfo(self.tr('Processing year: %s' % y))
+			if y == '':
+				feedback.pushInfo(self.tr('Processing base map'))
+			else:
+				feedback.pushInfo(self.tr('Processing year: %s' % y))
 			if y=='':
 				destFile = os.path.join(destFolder, nameFormat + '.asc')
 			else:

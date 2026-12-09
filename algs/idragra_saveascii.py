@@ -159,7 +159,6 @@ class IdragraSaveAscii(QgsProcessingAlgorithm):
 		# get array
 		self.data = self.convertRasterToNumpyArray(inputLay.source())
 
-		feedback.pushInfo(self.tr('Saving output ...'))
 		feedback.setProgress(90)
 		geoDict = getRasterInfos(inputLay.source())
 		# feedback.pushInfo(self.tr('Georeference parameters: %s') % str(geoDict))

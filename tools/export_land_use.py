@@ -94,7 +94,7 @@ def exportLandUse(DBM,outPath, feedback = None,tr=None):
 
 	path2croppar = os.path.join(outPath, 'crop_parameters')
 	if os.path.exists(path2croppar):
-		feedback.pushInfo('Directory %s already exists and will be deleted' % path2croppar, False)
+		feedback.pushInfo('Directory %s already exists and will be overwritten' % path2croppar, False)
 		shutil.rmtree(path2croppar)
 
 	os.makedirs(path2croppar)

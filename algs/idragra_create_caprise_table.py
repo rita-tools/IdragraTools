@@ -71,6 +71,7 @@ class IdragraCreateCapriseTable(QgsProcessingAlgorithm):
 	OUT_TABLE = 'OUT_TABLE'
 
 	FEEDBACK: QgsProcessingFeedback
+	currentSoilId: int
 	
 
 	def tr(self, string):
@@ -192,8 +193,6 @@ class IdragraCreateCapriseTable(QgsProcessingAlgorithm):
 		except Exception as e:
 			self.FEEDBACK.reportError(self.tr('Unable to parse %s parameter.') % self.DEPTHS, True)
 
-		self.FEEDBACK.pushInfo(self.tr('Processing the following soil depths: %s' % (str(aggrDepths))))
-
 		aggrDepths = np.cumsum(aggrDepths).tolist()
 
 		# get value from source table
@@ -210,8 +209,6 @@ class IdragraCreateCapriseTable(QgsProcessingAlgorithm):
 		# print('soilidList',soilidList)
 		uniqueSoilIds = list(set(soilidList))
 		uniqueSoilIds.sort()
-
-		self.FEEDBACK.pushInfo(self.tr('Processing the following soil codes: %s' % (str(uniqueSoilIds))))
 
 		# prepare the destination field
 		fldList = QgsFields()
@@ -274,7 +271,7 @@ class IdragraCreateCapriseTable(QgsProcessingAlgorithm):
 		# apply selected aggregation function
 		c = 0
 		for i in uniqueSoilIds:
-			self.FEEDBACK.pushInfo(self.tr('Processing soil id: %s' % (str(i))))
+			self.currentSoilId = i
 			feat = QgsFeature(fldList)
 			feat[soilidFld] = i
 			selData = data[np.where(data[:, 0] == i), :][0]
@@ -324,6 +321,8 @@ class IdragraCreateCapriseTable(QgsProcessingAlgorithm):
 		if (sum(weigthArray)>0):
 			meanIdx = round(sum(weigthArray * rankArray)/sum(weigthArray))
 		else:
-			self.FEEDBACK.reportError(self.tr('Unable to find the main value, the deeper layer will be used as reference.'),False)
+			self.FEEDBACK.reportError(self.tr(
+				'Soil ID %s has no profile data below 1 m; using the deepest available texture for estimating capillary-rise parameters.'
+				) % self.currentSoilId, False)
 
 		return valueArray[meanIdx]

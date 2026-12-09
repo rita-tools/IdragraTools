@@ -2158,15 +2158,20 @@ class IdrAgraTools():
     def runAllTH(self, progress):
         self.exportMeteoDataTH(progress)
         self.updatePars()
+        progress.setText('')
         self.exportSpatialDataTH(progress)
         self.updatePars()
         if self.SIMDIC['MODE'] not in [0, '0']: #%PS%: irrigation method is not necessary in mode 0 since IdrAgra 2.3.1
+            progress.setText('')
             self.exportIrrigationMethodsTH(progress)
             self.updatePars()
+        progress.setText('')
         self.exportWaterSourcesDataTH(progress)
         self.updatePars()
 
+        progress.setText('')
         self.exportSimProjTH(progress)
+        progress.setText('')
         self.runIdrAgra(progress)
 
     def gridReferenceGeometry(self, mode=None, capillaryFlag=None):
@@ -2334,12 +2339,12 @@ class IdrAgraTools():
 
     def exportIrrigationMethodsTH(self,progress):
         # export irrigation parameters
-        progress.setText(self.tr('Export irrigation parameters'))
+        progress.setSection(self.tr('Export irrigation parameters'))
         path2irrigation = os.path.join(self.SIMDIC['OUTPUTPATH'], self.SIMDIC['IRRFOLDER'])
         if not os.path.exists(path2irrigation):
             os.makedirs(path2irrigation)
         else:
-            progress.pushInfo('Directory %s already exists' % path2irrigation, False)
+            progress.pushInfo('Directory %s already exists and will be overwritten' % path2irrigation, False)
 
         exportIrrigationMethod(self.DBM, path2irrigation, progress, self.tr)
 
@@ -2347,21 +2352,21 @@ class IdrAgraTools():
         self.runAsThread(function = self.exportMeteoDataTH, onFinished = self.updatePars)
 
     def exportMeteoDataTH(self,progress):
+        progress.setSection(self.tr('Export meteo data'))
         path2Meteodata = os.path.join(self.SIMDIC['OUTPUTPATH'], self.SIMDIC['METEOFOLDER'])
         if not os.path.exists(path2Meteodata):
             os.makedirs(path2Meteodata)
         else:
-            progress.pushInfo('Directory %s already exists' % path2Meteodata, False)
+            progress.pushInfo('Directory %s already exists and will be overwritten' % path2Meteodata, False)
 
         path2Geodata = os.path.join(self.SIMDIC['OUTPUTPATH'], self.SIMDIC['SPATIALFOLDER'])
         if not os.path.exists(path2Geodata):
             os.makedirs(path2Geodata)
             progress.pushInfo(self.tr('Exporting to %s ...') % path2Geodata)
         else:
-            progress.pushInfo(self.tr('Directory %s already exists') % path2Geodata)
+            progress.pushInfo(self.tr('Directory %s already exists and will be overwritten') % path2Geodata)
 
         # export meteo data
-        progress.setText(self.tr('Export meteo data'))
         stationDataList, yearList, CO2List = exportMeteodataFromDB(self.DBM, path2Meteodata, self.SIMDIC['YEARS'][0], self.SIMDIC['YEARS'][-1], progress, self.tr)
         numOfStat = len(stationDataList)
         numOfMatrix = 5 # maximum number of weigth matrix
@@ -2403,7 +2408,7 @@ class IdrAgraTools():
         if not os.path.exists(path2fielduse):
             os.makedirs(path2fielduse)
         else:
-            progress.pushInfo('Directory %s already exists' % path2fielduse, False)
+            progress.pushInfo('Directory %s already exists and will be overwritten' % path2fielduse, False)
 
         soiluseIds = exportLandUse(self.DBM, path2fielduse, progress, self.tr)
         #print('soiluseIds',soiluseIds)
@@ -2421,13 +2426,13 @@ class IdrAgraTools():
         #     showCriticalMessageBox(self.tr('Water sources are not required by simulation mode'),'','')
 
     def exportWaterSourcesDataTH(self, progress):
-        progress.setText(self.tr('Export water sources'))
+        progress.setSection(self.tr('Export water sources'))
         try:
             path2WSources = os.path.join(self.SIMDIC['OUTPUTPATH'], self.SIMDIC['WATSOURFOLDER'])
             if not os.path.exists(path2WSources):
                 os.makedirs(path2WSources)
             else:
-                progress.pushInfo('Directory %s already exists' % path2WSources, False)
+                progress.pushInfo('Directory %s already exists and will be overwritten' % path2WSources, False)
 
             exportWaterSources(self.DBM, path2WSources, self.SIMDIC['YEARS'][0], self.SIMDIC['YEARS'][-1], progress, self.tr)
         except Exception as e:
@@ -2446,12 +2451,14 @@ class IdrAgraTools():
     def exportSimProjTH(self,progress):
         # export simulation parameters
         progress.setPercentage(0.)
-        progress.setText(self.tr('Export IdrAgra simulation parameters'))
+        progress.setSection(self.tr('Export IdrAgra simulation parameters'))
 
         writeParsToTemplate(outfile=os.path.join(self.SIMDIC['OUTPUTPATH'], 'idragra_parameters.txt'),
                             parsDict=self.SIMDIC,
                             templateName='idragra_parameters.txt')
 
+        progress.pushInfo(self.tr('Simulation settings exported to %s') %
+                          os.path.join(self.SIMDIC['OUTPUTPATH'], 'idragra_parameters.txt'))
         progress.setPercentage(100.)
 
     def exportSpatialData(self,progress):
@@ -2460,6 +2467,7 @@ class IdrAgraTools():
         #self.exportSpatialDataTH(prog)
 
     def exportSpatialDataTH(self,progress=None):
+        progress.setSection(self.tr('Export spatial data'))
         progress.setProgress(0.0)
 
         path2Geodata = os.path.join(self.SIMDIC['OUTPUTPATH'], self.SIMDIC['SPATIALFOLDER'])
@@ -2467,7 +2475,7 @@ class IdrAgraTools():
             os.makedirs(path2Geodata)
             progress.pushInfo(self.tr('Exporting to %s ...') % path2Geodata)
         else:
-            progress.pushInfo(self.tr('Directory %s already exists and all file will be overwritten') % path2Geodata)
+            progress.pushInfo(self.tr('Directory %s already exists and will be overwritten') % path2Geodata)
             # delete all file
             fileList = glob.glob(os.path.join(path2Geodata, '*.*'))
             for f in fileList:
@@ -2542,7 +2550,9 @@ class IdrAgraTools():
                 queue.put(line)
             stream.close()
 
-        if progress: progress.setPercentage(0.0)
+        if progress:
+            progress.setSection(self.tr('Run IdrAgra'))
+            progress.setPercentage(0.0)
 
         settings = QSettings('UNIMI-DISAA', 'IdrAgraTools')
         configuredExecPath = settings.value('idragraPath', '') or ''
