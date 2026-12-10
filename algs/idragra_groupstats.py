@@ -44,7 +44,7 @@ from qgis.core import (QgsProcessing,
 					   QgsProcessingParameterField,
 					   QgsFields,
 					   QgsField,
-					   QgsVectorLayer,
+					   QgsVectorLayer, QgsProcessingMultiStepFeedback, QgsFeatureRequest,
 					   QgsFeature, QgsProcessingUtils)
 import processing
 from datetime import datetime,timedelta
@@ -206,6 +206,19 @@ class IdragraGroupStats(QgsProcessingAlgorithm):
 
 		aggrFunIdx = self.parameterAsEnum(parameters, self.AGGRFUN, context)
 		aggrFun = list(self.AGGRFUNCTIONS.keys())[aggrFunIdx]
+		zonalStatCodes = {
+			'_count': 0,
+			'_sum': 1,
+			'_mean': 2,
+			'_median': 3,
+			'_stdev': 4,
+			'_min': 5,
+			'_max': 6,
+			'_range': 7,
+			'_variance': 11,
+		}
+		# Count is retained because it is included in the output table alongside the selected statistic
+		requestedStatistics = sorted({0, zonalStatCodes[aggrFun]})
 
 		# TODO: explode over days in period
 
@@ -224,18 +237,6 @@ class IdragraGroupStats(QgsProcessingAlgorithm):
 			aggrLay.wkbType(),
 			aggrLay.sourceCrs()
 		)
-
-		if merge:
-			dissolvedFile = QgsProcessingUtils.generateTempFilename('dissolved.gpkg')
-			# dissolve element by selected field
-			res = processing.run("native:dissolve", {'INPUT': aggrLay.source(),
-													'FIELD': [aggrFld],
-													 'OUTPUT': dissolvedFile},
-								 context=None,
-								 feedback=None,
-								 is_child_algorithm=True)
-		else:
-			dissolvedFile = aggrLay.source()
 
 		# loop in the idragra project file
 
@@ -285,8 +286,27 @@ class IdragraGroupStats(QgsProcessingAlgorithm):
 		fileList = glob.glob(os.path.join(pathToImport, fileFilter))
 		#print('fileList',fileList)
 		nOfFiles = len(fileList)
+		stepFeedback = QgsProcessingMultiStepFeedback(nOfFiles + 1, feedback)
+		stepFeedback.setCurrentStep(0)
+		if merge:
+			stepFeedback.pushInfo(self.tr('Collecting aggregation shapes by %s ...') % aggrFld)
+			groupedFile = QgsProcessingUtils.generateTempFilename('grouped.gpkg')
+			# Collect polygons into multipart features without the expensive
+			# boundary union performed by dissolve.
+			res = processing.run("native:collect", {'INPUT': aggrLay.source(),
+													'FIELD': [aggrFld],
+													 'OUTPUT': groupedFile},
+								 context=context,
+								 feedback=stepFeedback,
+								 is_child_algorithm=True)
+		else:
+			stepFeedback.pushInfo(self.tr('Using aggregation shapes without merging.'))
+			groupedFile = aggrLay.source()
+			stepFeedback.setProgress(100.0)
+
 		i = 0.
 		for f in fileList:
+			stepFeedback.setCurrentStep(int(i) + 1)
 			# parse file name
 			fname = os.path.basename(f)
 			# extract date time
@@ -312,19 +332,28 @@ class IdragraGroupStats(QgsProcessingAlgorithm):
 					# step to date
 					parsedDate = self.stepToDate(year=y,step = s,periodStart =startDate, periodDelta = deltaDate)
 
-			self.FEEDBACK.pushInfo(self.tr('Processing %s --> %s'%(f,parsedDate)))
+			stepFeedback.pushInfo(self.tr('Processing raster %s --> %s'%(f,parsedDate)))
 			if parsedDate:
 				# apply zonal statistics
 				#'TEMPORARY_OUTPUT'
 				tempFile = QgsProcessingUtils.generateTempFilename('aggrOutput.gpkg')
-				res = processing.run("native:zonalstatisticsfb", {'INPUT': dissolvedFile,
-															'INPUT_RASTER': f,
-															'RASTER_BAND': 1, 'COLUMN_PREFIX': '_',
-															'STATISTICS': [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
-															'OUTPUT': tempFile},
-									   context=None,
-									   feedback=None,
-									   is_child_algorithm=True)
+				previousGeometryCheck = context.invalidGeometryCheck()
+				if merge:
+					# Touching polygons are valid individually but can form an invalid
+					# multipart geometry when collected without a boundary union. Zonal
+					# statistics can safely process the component polygons directly.
+					context.setInvalidGeometryCheck(QgsFeatureRequest.GeometryNoCheck)
+				try:
+					res = processing.run("native:zonalstatisticsfb", {'INPUT': groupedFile,
+														'INPUT_RASTER': f,
+														'RASTER_BAND': 1, 'COLUMN_PREFIX': '_',
+														'STATISTICS': requestedStatistics,
+														'OUTPUT': tempFile},
+										   context=context,
+										   feedback=stepFeedback,
+										   is_child_algorithm=True)
+				finally:
+					context.setInvalidGeometryCheck(previousGeometryCheck)
 
 				# append results
 				statLay = QgsVectorLayer(res['OUTPUT'],'temp','ogr')
@@ -339,7 +368,6 @@ class IdragraGroupStats(QgsProcessingAlgorithm):
 					sink.addFeature(feat, QgsFeatureSink.FastInsert)
 
 			i+=1.
-			self.FEEDBACK.setProgress(100.0*i/nOfFiles)
 
 		return {'OUTPUT_TABLE':dest_id}
 	# TODO: step is calculate from the first day of the year or the irrigation period? --> from the outputs dates

@@ -6,8 +6,8 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>342</width>
-    <height>194</height>
+    <width>520</width>
+    <height>166</height>
    </rect>
   </property>
   <property name="windowTitle">
@@ -30,34 +30,31 @@
    <item row="1" column="0">
     <widget class="QLabel" name="GROUPBY_LB">
      <property name="text">
-      <string>Group by layer</string>
-     </property>
-    </widget>
-   </item>
-   <item row="1" column="1">
-    <widget class="QgsMapLayerComboBox" name="GROUPBY_LAY_CB"/>
-   </item>
-   <item row="2" column="0">
-    <widget class="QLabel" name="label">
-     <property name="text">
       <string>Group by field</string>
      </property>
     </widget>
    </item>
-   <item row="2" column="1">
-    <widget class="QgsFieldComboBox" name="GROUPBY_FLD_CB"/>
+   <item row="1" column="1">
+    <layout class="QHBoxLayout" name="groupByLayout">
+     <item>
+      <widget class="QgsMapLayerComboBox" name="GROUPBY_LAY_CB"/>
+     </item>
+     <item>
+      <widget class="QgsFieldComboBox" name="GROUPBY_FLD_CB"/>
+     </item>
+    </layout>
    </item>
-   <item row="3" column="0">
+   <item row="2" column="0">
     <widget class="QLabel" name="GROUPBY_FUN_LB">
      <property name="text">
-      <string>Group by function</string>
+      <string>Statistic</string>
      </property>
     </widget>
    </item>
-   <item row="3" column="1">
+   <item row="2" column="1">
     <widget class="QComboBox" name="GROUPBY_FUN_CB"/>
    </item>
-   <item row="6" column="1">
+   <item row="5" column="1">
     <widget class="QDialogButtonBox" name="buttonBox">
      <property name="orientation">
       <enum>Qt::Horizontal</enum>
@@ -67,7 +64,7 @@
      </property>
     </widget>
    </item>
-   <item row="5" column="1">
+   <item row="4" column="1">
     <spacer name="verticalSpacer">
      <property name="orientation">
       <enum>Qt::Vertical</enum>
@@ -80,10 +77,10 @@
      </property>
     </spacer>
    </item>
-   <item row="4" column="1">
+   <item row="3" column="1">
     <widget class="QCheckBox" name="MERGE_CB">
      <property name="text">
-      <string>Merge shapes by field values</string>
+      <string>Aggregate polygons with the same field value</string>
      </property>
      <property name="checked">
       <bool>true</bool>
