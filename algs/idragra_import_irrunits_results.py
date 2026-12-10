@@ -239,6 +239,11 @@ class IdragraImportIrrUnitsResults(QgsProcessingAlgorithm):
 		baseData = np.loadtxt(baseFileName,dtype=int,skiprows=6)
 		baseList = list(np.unique(baseData))
 		if nodata in baseList: baseList.remove(nodata)
+		baseDataFlat = baseData.ravel()
+		# Cache the cells belonging to each irrigation unit
+		unitCellIndices = {
+			i: np.flatnonzero(baseDataFlat == i) for i in baseList
+		}
 
 		areaFileName = os.path.join(rootSimPath, inputPath, 'shapearea.asc')
 		try:
@@ -248,6 +253,11 @@ class IdragraImportIrrUnitsResults(QgsProcessingAlgorithm):
 									  (areaFileName), False)
 
 			areaData = np.ones(np.shape(baseData))
+		areaDataFlat = areaData.ravel()
+		unitAreaData = {
+			i: areaDataFlat[cellIndices]
+			for i, cellIndices in unitCellIndices.items()
+		}
 
 		# get the list of the output for the selected variable
 		#print('sum areaData', sum(areaData))
@@ -292,22 +302,19 @@ class IdragraImportIrrUnitsResults(QgsProcessingAlgorithm):
 			self.FEEDBACK.pushInfo(self.tr('Processing %s --> %s'%(f,parsedDate)))
 			if parsedDate:
 				varData = np.loadtxt(f, dtype=float, skiprows=6)
-
+				varDataFlat = varData.ravel()
+				prodDataFlat = areaDataFlat * varDataFlat
 
 				for i in baseList:
-					#print('varData shape',np.shape(varData))
-					#mask = np.where(np.logical_and(baseData[:,:] == i,varData[:,:] != nodata))
-					# mask where there are valid values for the selected district
-					mask = np.where(np.logical_and(baseData == i, varData != nodata))
-					# make the products for mean value calculation
-					prodData = areaData * varData # volume in liters beacuse m2*mm = 0.001 m3 = l
+					cellIndices = unitCellIndices[i]
+					validCells = varDataFlat[cellIndices] != nodata
+					validIndices = cellIndices[validCells]
 					if returnVolume:
-						calcVal = np.sum(prodData[mask])/1000
+						calcVal = np.sum(prodDataFlat[validIndices])/1000
 					else:
-						calcVal = np.sum(prodData[mask])/np.sum(areaData[mask]) # specific volume in mm (per unit area)
+						calcVal = np.sum(prodDataFlat[validIndices])/np.sum(unitAreaData[i][validCells]) # specific volume in mm (per unit area)
 
-					# TODO: fix mask contains zeros
-					countVal = (np.count_nonzero(mask))
+					countVal = np.count_nonzero(validCells)
 
 					#print('distr. n.',i,'area:', np.sum(areaData[mask]))
 					# if (s==2):
@@ -364,20 +371,19 @@ class IdragraImportIrrUnitsResults(QgsProcessingAlgorithm):
 
 		concatValues = []
 		for timestamp,sensorId,value in zip(daysArray,idArray,valuesArray):
-			concatValues.append("('" + timestamp.strftime('%Y-%m-%d') + "', '" + str(sensorId) + "', '" + str(value) + "')")
-
-		concatValues = ', '.join(concatValues)
+			concatValues.append((timestamp.strftime('%Y-%m-%d'), int(sensorId), float(value)))
 
 		sql = 'DELETE FROM %s;' % varToUse
-		sql += 'VACUUM;'
-		sql += 'BEGIN; '
-		sql += 'INSERT INTO %s (timestamp,wsid,recval) VALUES %s; ' % (varToUse,concatValues)
-		sql += 'COMMIT;'
-
 		msg = self.DBM.executeSQL(sql)
 		if msg != '':
 			self.FEEDBACK.pushInfo(self.tr('SQL error: %s' % msg))
 			self.FEEDBACK.pushInfo(self.tr('at: %s' % sql))
+		elif concatValues:
+			sql = 'INSERT INTO %s (timestamp,wsid,recval) VALUES (?, ?, ?)' % varToUse
+			msg = self.DBM.executeSQL(sql, concatValues)
+			if msg != '':
+				self.FEEDBACK.pushInfo(self.tr('SQL error: %s' % msg))
+				self.FEEDBACK.pushInfo(self.tr('at: %s' % sql))
 
 		return {'OUTPUT_TABLE':None}
 
