@@ -573,6 +573,9 @@ class IdrAgraTools():
         self._addmenuitem(self.simulationMenu, 'Step6', self.tr('Export simulation project'), self.exportSimProj, False)
         self._addmenuitem(self.simulationMenu, 'Step8', self.tr('Run IdrAgra'),
                           lambda: self.runAsThread(self.runIdrAgra), False)
+        self._addmenuitem(self.simulationMenu, 'ImportSimulationOutputs', self.tr('Import simulation outputs'),
+                          lambda: self.runAsThread(self.importWaterDistrictData,
+                                                   lambda: self.loadLayer(tableNames=set(self.STEPNAME))), False) # Refreshes analysis tables after import
 
         self.mainMenu.addMenu(self.simulationMenu)
 
@@ -596,9 +599,6 @@ class IdrAgraTools():
         #self._addmenuitem(self.analysisMenu, 'ImportControlPointsResults', self.tr('Import control points results'),
         #                  lambda: self.runAsThread(self.importControlPointsResults), False)
 
-        self._addmenuitem(self.analysisMenu, 'ImportDistrictData', self.tr('Import irrigation units results'),
-                          lambda: self.runAsThread(self.importWaterDistrictData,
-                                                  lambda: self.loadLayer(tableNames=set(self.STEPNAME))), False)
         self._addmenuitem(self.analysisMenu, 'DischargeToNode', self.tr('Node water demand'),
                           lambda: self.runAsThread(self.computeNodeDischarge,
                                                   lambda: self.loadLayer(tableNames=set(self.STEPNAME) | {'node_disc'})), False)
@@ -2153,7 +2153,9 @@ class IdrAgraTools():
         self.dlg.show()
 
     def runAll(self):
-        self.setSimulation(callback = lambda: self.runAsThread(self.runAllTH))
+        self.setSimulation(callback=lambda: self.runAsThread(
+                self.runAllTH,
+                lambda: self.loadLayer(tableNames=set(self.STEPNAME)))) #%PS%: now "run all" includes outputs import: refresh analysis tables at the end
 
     def runAllTH(self, progress):
         self.exportMeteoDataTH(progress)
@@ -2168,11 +2170,12 @@ class IdrAgraTools():
         progress.setText('')
         self.exportWaterSourcesDataTH(progress)
         self.updatePars()
-
         progress.setText('')
         self.exportSimProjTH(progress)
         progress.setText('')
         self.runIdrAgra(progress)
+        progress.setText('')
+        self.importWaterDistrictData(progress)
 
     def gridReferenceGeometry(self, mode=None, capillaryFlag=None):
         """Return the common extent and CRS of inputs required by grid mode."""
@@ -2919,6 +2922,7 @@ class IdrAgraTools():
         msg = self.DBM.executeSQL(sql)
 
     def importWaterDistrictData(self,progress=None):
+        if progress: progress.setSection(self.tr('Import simulation outputs'))
         for v in list(self.STEPNAME.values()):
             i = list(self.STEPNAME.values()).index(v)
             k = list(self.STEPNAME.keys())[i]
