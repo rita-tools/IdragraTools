@@ -186,19 +186,6 @@ class IdrAgraTools():
                             'idr_weather_stations': self.tr('Weather'),
                             'idr_gw_wells': self.tr('Ground water'),
 
-                            'stp_irr': self.tr('Analysis'),
-                            'stp_irr_distr': self.tr('Analysis'),
-                            'stp_irr_loss': self.tr('Analysis'),
-                            'stp_irr_privw': self.tr('Analysis'),
-                            'stp_prec': self.tr('Analysis'),
-                            'stp_runoff': self.tr('Analysis'),
-                            'stp_trasp_act': self.tr('Analysis'),
-                            'stp_trasp_pot': self.tr('Analysis'),
-                            'stp_et_act': self.tr('Analysis'),
-                            'stp_et_pot': self.tr('Analysis'),
-                            'stp_caprise': self.tr('Analysis'),
-                            'stp_flux2': self.tr('Analysis'),
-
                             'node_act_disc': self.tr('Network'),
                             'node_disc': self.tr('Network'),
                             'idr_nodes': self.tr('Network'), 'idr_links': self.tr('Network'),
@@ -264,23 +251,20 @@ class IdrAgraTools():
 #        print(self.LYRGRPNAME)
 
         self.STEPNAME = {
-            'stp_irr': self.tr('Irrigation (mm)'),
-            'stp_irr_distr': self.tr('Irrigation from district’s water supply (mm)'),
-            'stp_irr_loss': self.tr('Irrigation losses (mm)'),
-            'stp_irr_privw': self.tr('Irrigation from private wells (mm)'),
-            'stp_prec': self.tr('Precipitation at field (mm)'),
-            'stp_runoff': self.tr('Runoff (mm)'),
-            'stp_trasp_act': self.tr('Actual transpiration (mm)'),
-            'stp_trasp_pot': self.tr('Potential transpiration (mm)'),
-            'stp_et_act': self.tr('Actual evapotranspiration (mm)'),
-            'stp_et_pot': self.tr('Potential evapotranspiration (mm)'),
-            'stp_caprise': self.tr('Capillary rise from groundwater (mm)'),
-            'stp_flux2': self.tr(
+            'irr': self.tr('Irrigation (mm)'),
+            'irr_distr': self.tr('Irrigation from district’s water supply (mm)'),
+            'irr_loss': self.tr('Irrigation losses (mm)'),
+            'irr_privw': self.tr('Irrigation from private wells (mm)'),
+            'prec': self.tr('Precipitation at field (mm)'),
+            'runoff': self.tr('Runoff (mm)'),
+            'trasp_act': self.tr('Actual transpiration (mm)'),
+            'trasp_pot': self.tr('Potential transpiration (mm)'),
+            'et_act': self.tr('Actual evapotranspiration (mm)'),
+            'et_pot': self.tr('Potential evapotranspiration (mm)'),
+            'caprise': self.tr('Capillary rise from groundwater (mm)'),
+            'flux2': self.tr(
                 'Net flux to groundwater (mm)')
         }
-        # add stepname to lyrname
-        self.LYRNAME.update(self.STEPNAME)
-
         self.AGGRFUNCTIONS = {
             '_count':self.tr('Count'),
             '_sum': self.tr('Sum'),
@@ -573,10 +557,6 @@ class IdrAgraTools():
         self._addmenuitem(self.simulationMenu, 'Step6', self.tr('Export simulation project'), self.exportSimProj, False)
         self._addmenuitem(self.simulationMenu, 'Step8', self.tr('Run IdrAgra'),
                           lambda: self.runAsThread(self.runIdrAgra), False)
-        self._addmenuitem(self.simulationMenu, 'ImportSimulationOutputs', self.tr('Import simulation outputs'),
-                          lambda: self.runAsThread(self.importWaterDistrictData,
-                                                   lambda: self.loadLayer(tableNames=set(self.STEPNAME))), False) # Refreshes analysis tables after import
-
         self.mainMenu.addMenu(self.simulationMenu)
 
         self.reportMenu = self._addmenu(self.mainMenu, 'GenerateReport', self.tr('Report for'), False)
@@ -601,7 +581,7 @@ class IdrAgraTools():
 
         self._addmenuitem(self.analysisMenu, 'DischargeToNode', self.tr('Node water demand'),
                           lambda: self.runAsThread(self.computeNodeDischarge,
-                                                  lambda: self.loadLayer(tableNames=set(self.STEPNAME) | {'node_disc'})), False)
+                                                  lambda: self.loadLayer(tableNames={'node_disc'})), False)
         self._addmenuitem(self.analysisMenu, 'GroupedStats', self.tr('Analyze simulation outputs'),
                           self.analyzeSimulationOutputs, False)
         self._addmenuitem(self.analysisMenu, 'ManageTimeSerie', self.tr('Explore timeseries'), self.manageTimeSerie,
@@ -1020,7 +1000,16 @@ class IdrAgraTools():
             if identity and identity[0] == dbPath:
                 existingLayers.setdefault(identity[1], []).append(layer)
 
-        resultTables = set(self.STEPNAME) | {'node_disc'}
+        # Older projects exposed imported simulation results as twelve
+        # non-spatial stp_* layers. They are obsolete now that analyses read
+        # the simulation outputs directly. Keep the underlying database tables
+        # intact, but remove their saved layer references from the project.
+        legacyResultTables = {'stp_' + variable for variable in self.STEPNAME}
+        for tableName in legacyResultTables:
+            for layer in existingLayers.pop(tableName.casefold(), []):
+                project.removeMapLayer(layer.id())
+
+        resultTables = {'node_disc'}
         for n, a in self.LYRNAME.items():
             if tableNames is not None and n not in tableNames:
                 continue
@@ -2074,34 +2063,6 @@ class IdrAgraTools():
                      'table': 'node_act_disc', 'id': -1}
                 ]
 
-            if lyrTable == 'idr_distrmap':
-                baseList = [
-                    {'name': self.STEPNAME['stp_irr'], 'plot': 'False', 'color': '', 'style': '-', 'axes': 'y',
-                     'table': 'stp_irr', 'id': -1},
-                    {'name': self.STEPNAME['stp_irr_distr'], 'plot': 'False', 'color': '', 'style': '-', 'axes': 'y',
-                     'table': 'stp_irr_distr', 'id': -1},
-                    {'name': self.STEPNAME['stp_irr_loss'], 'plot': 'False', 'color': '', 'style': '-', 'axes': 'y',
-                     'table': 'stp_irr_loss', 'id': -1},
-                    {'name': self.STEPNAME['stp_irr_privw'], 'plot': 'False', 'color': '', 'style': '-', 'axes': 'y',
-                     'table': 'stp_irr_privw', 'id': -1},
-                    {'name': self.STEPNAME['stp_prec'], 'plot': 'False', 'color': '', 'style': '-', 'axes': 'y',
-                     'table': 'stp_prec', 'id': -1},
-                    {'name': self.STEPNAME['stp_runoff'], 'plot': 'False', 'color': '', 'style': '-', 'axes': 'y',
-                     'table': 'stp_runoff', 'id': -1},
-                    {'name': self.STEPNAME['stp_trasp_act'], 'plot': 'False', 'color': '', 'style': '-', 'axes': 'y',
-                     'table': 'stp_trasp_act', 'id': -1},
-                    {'name': self.STEPNAME['stp_trasp_pot'], 'plot': 'False', 'color': '', 'style': '-', 'axes': 'y',
-                     'table': 'stp_trasp_pot', 'id': -1},
-                    {'name': self.STEPNAME['stp_et_act'], 'plot': 'False', 'color': '', 'style': '-', 'axes': 'y',
-                     'table': 'stp_et_act', 'id': -1},
-                    {'name': self.STEPNAME['stp_et_pot'], 'plot': 'False', 'color': '', 'style': '-', 'axes': 'y',
-                     'table': 'stp_et_pot', 'id': -1},
-                    {'name': self.STEPNAME['stp_caprise'], 'plot': 'False', 'color': '', 'style': '-', 'axes': 'y',
-                     'table': 'stp_caprise', 'id': -1},
-                    {'name': self.STEPNAME['stp_flux2'], 'plot': 'False', 'color': '', 'style': '-', 'axes': 'y',
-                     'table': 'stp_flux2', 'id': -1},
-                ]
-
             if len(baseList) > 0:
                 # open layer
                 # ~ gpkg_layer = self.DBM.DBName + '|layername='+lyrTable
@@ -2152,8 +2113,7 @@ class IdrAgraTools():
 
     def runAll(self):
         self.setSimulation(callback=lambda: self.runAsThread(
-                self.runAllTH,
-                lambda: self.loadLayer(tableNames=set(self.STEPNAME)))) #%PS%: now "run all" includes outputs import: refresh analysis tables at the end
+                self.runAllTH))
 
     def runAllTH(self, progress):
         self.exportMeteoDataTH(progress)
@@ -2172,8 +2132,6 @@ class IdrAgraTools():
         self.exportSimProjTH(progress)
         progress.setText('')
         self.runIdrAgra(progress)
-        progress.setText('')
-        self.importWaterDistrictData(progress)
 
     def gridReferenceGeometry(self, mode=None, capillaryFlag=None):
         """Return the common extent and CRS of inputs required by grid mode."""
@@ -2868,65 +2826,6 @@ class IdrAgraTools():
                 else:
                     progress.reportError(self.tr('Unable to find %s')%filePath,False)
 
-    def importFromIdragra(self, progress=None):
-        numOfTable = len(self.STEPNAME.items())
-        n = 1
-        for tableName, tableAlias in self.STEPNAME.items():
-            if progress:
-                progress.setText(self.tr('Processing %s') % tableAlias)
-                progress.setPercentage(100.0 * n / numOfTable)
-
-            self.importDataFromASCII(tableName)
-            n += 1
-
-    def importDataFromASCII(self, tablename):
-        import glob
-        from .tools.regenerate_idragra_output import readCellIndexFile
-        varName = tablename.replace('stp_', '')
-        concatValues = []
-
-        # get fid from cellindex
-        res = readCellIndexFile(os.path.join(self.OUTPUTPATH, 'geodata', 'validcell.asc'))
-        sensorId = res['data']
-
-        # get all file that ends with varName.asc
-        for f in glob.glob(os.path.join(self.OUTPUTPATH, 'simout', '*%s.asc' % varName)):
-            fname = os.path.basename(f)
-            if ('step' in fname):
-                # get filename and extract datetime
-                timestamp = datetime.strptime(fname, '%Y_step%j_' + varName + '.asc')
-                # get value from file
-                res = readCellIndexFile(os.path.join(self.OUTPUTPATH, 'simout', fname))
-                data = res['data']
-
-                # populate query
-                for i, d in enumerate(data):
-                    concatValues.append("('" + timestamp.strftime('%Y-%m-%d') + "', '" + str(int(sensorId[i])) + "', '" + str(d) + "')")
-
-        # create and submit query
-        concatValues = ', '.join(concatValues)
-
-        sql = 'DROP TABLE IF EXISTS dummy;'
-        sql += 'CREATE TABLE dummy (timestamp2 text, wsid2 integer, recval2 double);'
-        sql += 'BEGIN; '
-        sql += 'REPLACE INTO dummy (timestamp2,wsid2,recval2) VALUES %s; ' % (concatValues)
-        sql += 'COMMIT;'
-        sql += 'UPDATE %s SET recval = (SELECT d.recval2 FROM dummy d WHERE d.timestamp2 = timestamp AND d.wsid2 = wsid)	WHERE EXISTS (SELECT * FROM dummy d WHERE d.timestamp2 = timestamp AND d.wsid2 = wsid);' % (
-            tablename)
-        sql += 'INSERT INTO %s (timestamp,wsid,recval) SELECT timestamp2,wsid2,recval2 FROM dummy d WHERE NOT EXISTS (SELECT * FROM %s WHERE timestamp = d.timestamp2 AND wsid = d.wsid2);' % (
-        tablename, tablename)
-        sql += 'DROP TABLE IF EXISTS dummy;'
-
-        msg = self.DBM.executeSQL(sql)
-
-    def importWaterDistrictData(self,progress=None):
-        if progress: progress.setSection(self.tr('Import simulation outputs'))
-        for v in list(self.STEPNAME.values()):
-            i = list(self.STEPNAME.values()).index(v)
-            k = list(self.STEPNAME.keys())[i]
-            if progress: progress.setText(self.tr('Processing %s ...'%v))
-            self.importDistrictData(i,k,progress)
-
     def computeNodeDischarge(self, progress=None):
         destTable = 'node_disc'
         # first clear all record in destination table
@@ -3000,9 +2899,9 @@ class IdrAgraTools():
             irrFromCrsDF = self.getDischargeFromCSV(yearList, '%s_Qcrs.csv', progress, replaceFieldTableIN) #replaceFieldTable)
             surplusDF = self.getDischargeFromCSV(yearList, '%s_Qsurplus.csv', progress, replaceFieldTableOUT)
         else:
-            irrFromDiversionDF = self.getDischargeFromMaps(watDistrAreas = areaTable, tableName ='stp_irr',
+            irrFromDiversionDF = self.getDischargeFromMaps(watDistrAreas = areaTable, tableName ='irr',
                                                            progress= progress, colMapper = replaceFieldTableIN)
-            surplusDF = self.getDischargeFromMaps(watDistrAreas = areaTable, tableName ='stp_runoff',
+            surplusDF = self.getDischargeFromMaps(watDistrAreas = areaTable, tableName ='runoff',
                                                            progress= progress, colMapper = replaceFieldTableOUT)
 
         #print(irrFromDiversionDF)
@@ -3080,37 +2979,34 @@ class IdrAgraTools():
         return finalDF
 
     def getDischargeFromMaps(self,watDistrAreas = {'11834':24000000,'9999':0},
-                             tableName ='stp_irr', progress= None, colMapper = None):
-        # get/update irrigation, runoff volumes (mm) from maps
-        i = list(self.STEPNAME.values()).index(self.STEPNAME[tableName])
-        self.importDistrictData(i, tableName, progress)
-        #select table1.timestamp,SubDistr_11834, SudDistr_999 from (select timestamp, recval as 'SudDistr_11834' from stp_irr where wsid = 11834) as table1
-        #left join (select timestamp,recval as 'SudDistr_999' from stp_irr where wsid = 999) as 'table_xxx' on table_xxx.timestamp = table1.timestamp
-        # get table of discharge (not only volumes!) as DF
-        subDistrList = []
-        subDistrSqlList = []
-        firstTimeStamp = ''
-        for k,v in watDistrAreas.items():
-            subDistrList.append('SubDistr_%s'%k)
-            if not firstTimeStamp:
-                firstTimeStamp = 'table_%s'%k
-                subDistrSqlList.append(
-                    "(select timestamp, recval*%s/(24*60*60*1000) as 'SubDistr_%s' from %s where wsid = %s) as 'table_%s'"
-                    % (v,k,tableName, k, k))
-            else:
-                subDistrSqlList.append(
-                    "left join (select timestamp, recval*%s/(24*60*60*1000) as 'SubDistr_%s' from %s where wsid = %s) as 'table_%s' on table_%s.timestamp = %s.timestamp" % (
-                    v,k,tableName, k, k, k,firstTimeStamp))
+                             tableName ='irr', progress= None, colMapper = None):
+        from .tools.simulation_results import aggregate_irrigation_units
 
-        # make a big query
-        #print('watDistrAreas',watDistrAreas)
+        idragraFile = os.path.join(self.SIMDIC['OUTPUTPATH'], 'idragra_parameters.txt')
+        aggregated = aggregate_irrigation_units(idragraFile, tableName, progress)
+        if aggregated.empty:
+            columns = ['DoY'] + ['SubDistr_%s' % group_id
+                                 for group_id in watDistrAreas]
+            tableDF = pd.DataFrame(columns=columns)
+            if colMapper:
+                tableDF.rename(columns=colMapper, inplace=True)
+            return tableDF
 
-        sql = 'select %s.timestamp as DoY, %s from %s'%(firstTimeStamp, ', '.join(subDistrList),' '.join(subDistrSqlList))
-
-        print('sql',sql)
-
-        tableDF = self.DBM.getTableAsDF(sql)
-        if colMapper: tableDF.rename(columns=colMapper, inplace=True)
+        aggregated['group_id'] = aggregated['group_id'].astype(str)
+        aggregated['discharge'] = aggregated.apply(
+            lambda row: row['value'] * watDistrAreas.get(row['group_id'], 0)
+                        / (24 * 60 * 60 * 1000), axis=1)
+        tableDF = aggregated.pivot(index='timestamp', columns='group_id',
+                                   values='discharge').reset_index()
+        tableDF.rename(columns={'timestamp': 'DoY'}, inplace=True)
+        tableDF.rename(columns={column: 'SubDistr_%s' % column
+                               for column in tableDF.columns if column != 'DoY'}, inplace=True)
+        for group_id in watDistrAreas:
+            column = 'SubDistr_%s' % group_id
+            if column not in tableDF:
+                tableDF[column] = 0.0
+        if colMapper:
+            tableDF.rename(columns=colMapper, inplace=True)
         return tableDF
 
     def calculateDistrictArea(self,progress,nodata=-9999):
@@ -3163,23 +3059,6 @@ class IdrAgraTools():
 
 
         return resDict
-
-    def importDistrictData(self,varIndex,sourceTable,progress):
-        idragraFile = os.path.join(self.SIMDIC['OUTPUTPATH'], 'idragra_parameters.txt')
-
-        # calculate irrigation timeserie from district and upload to stp_irr
-        tempFile = QgsProcessingUtils.generateTempFilename('aggrOutput.gpkg')
-        algResults = processing.run("idragratools:IdragraImportIrrUnitsResults",
-                                    {'IDRAGRA_FILE':idragraFile,'AGGR_VAR':varIndex,
-                                     'VOLUME':False,
-                                     'DB_FILENAME':self.DBM.DBName},
-                                   context=None,
-                                   feedback=progress,
-                                   is_child_algorithm=False
-                                   )
-
-
-
 
     def waterDemandAtNode(self, destTable, sourceTable, progress=None,mode = 1,exclNodeType = [13,14]):
 
@@ -3577,99 +3456,6 @@ class IdrAgraTools():
                 vLayer.updateFeature(feat)
                 i += 1
 
-    def runTimeUpdate(self):
-        from .tools.make_color_ramp import replaceColorRamp
-        from .time_manager.time_manager import TimeManager
-
-        # make a temporary layer
-        crs = QgsProject.instance().crs().authid()
-        layName = self.tr('Time layer')
-        newLayer = QgsVectorLayer("Polygon?crs=%s" % crs, layName, "memory")
-        fldDict = {'fid': QVariant.Int, 'name': QVariant.String, 'value': QVariant.Double}
-
-        pr = newLayer.dataProvider()
-        attrList = []
-        for n, t in fldDict.items():
-            attrList.append(QgsField(n, t))
-
-        pr.addAttributes(attrList)
-        newLayer.updateFields()
-
-        # populate newLayer with geometry from source
-        sourceLayer = QgsProject.instance().mapLayersByName(self.LYRNAME['idr_crop_fields'])
-        if len(sourceLayer)>0:
-            sourceLayer = sourceLayer[0]
-        else:
-            gpkg_layer = self.DBM.DBName + '|layername=' + 'idr_crop_fields'
-            sourceLayer = QgsVectorLayer(gpkg_layer, 'idr_crop_fields', "ogr")
-
-        with edit(newLayer):
-            if sourceLayer.selectedFeatureCount() > 0:
-                featList = sourceLayer.getSelectedFeatures()
-            else:
-                featList = sourceLayer.getFeatures()
-
-            for sourceFeat in featList:
-                geom = sourceFeat.geometry()
-                fid = sourceFeat['fid']
-                name = sourceFeat['name']
-                feat = QgsFeature()
-                feat.setGeometry(geom)
-                feat.setAttributes([fid, name, None])
-                newLayer.addFeature(feat)
-
-        # add to map
-        groupIndex, mygroup = self.getGroupIndex(self.tr('Analysis'), True)
-        QgsProject.instance().addMapLayer(newLayer, False)  # False is the key
-        mygroup.insertChildNode(groupIndex, QgsLayerTreeLayer(newLayer))
-
-        # make a function to update temporary layer
-        def updateTemporaryLayer(tableName, selDay, minmax=None):
-            print('updateTemporaryLayer:', tableName, ' - ', selDay)
-            # make a query
-            sql = "SELECT wsid ,recval FROM %s WHERE date(timestamp) = date('%s') ORDER BY wsid ASC;" % (
-            tableName, selDay)
-            msg = ''
-            try:
-                self.DBM.startConnection()
-                self.DBM.cur.execute(sql)
-                data = self.DBM.cur.fetchall()
-            except Exception as e:
-                msg = str(e)
-            finally:
-                self.DBM.stopConnection()
-
-            if msg != '':
-                showCriticalMessageBox(text=self.tr('Critical error'),
-                                            infoText=self.tr('Cannot performe function'), detailText=msg)
-                return
-            # update tempLayer
-            newLayer.startEditing()
-            for d in data:
-                featIter = newLayer.getFeatures(QgsFeatureRequest(QgsExpression("\"fid\" = %s" % d[0])))
-                for feat in featIter:
-                    newid = feat.id()
-                    flg = newLayer.changeAttributeValue(newid, 2, float(d[1]))
-                    break
-
-            newLayer.commitChanges()
-            # set style
-            replaceColorRamp(vLayer=newLayer, varToPlot='', fieldName='value', minmax=minmax)
-
-        # make a list of days
-        tNameList = list(self.STEPNAME.keys())
-        startDate, endDate = self.DBM.getMultiMinMax(tNameList, 'timestamp')
-
-        # init year selector
-        startDate = datetime.strptime(startDate, '%Y-%m-%d')
-        endDate = datetime.strptime(endDate, '%Y-%m-%d')
-        dateList = []
-        for n in range(int((endDate - startDate).days) + 1):
-            dateList.append((startDate + timedelta(n)).strftime("%Y-%m-%d"))
-
-        dlg = TimeManager(self.iface.mainWindow(), 'Timer', self.STEPNAME, updateTemporaryLayer, dateList)
-        dlg.show()
-
     def updateMe(self):
         print("hey", self.count)
         self.count += 1
@@ -3755,10 +3541,20 @@ class IdrAgraTools():
             value = feature['timestamp']
             if isinstance(value, QDateTime):
                 value = value.date()
-            if isinstance(value, QDate) and value.isValid():
+            if not isinstance(value, QDate):
+                value = QDate.fromString(str(value)[:10], 'yyyy-MM-dd')
+            if value.isValid():
                 dates.append(value)
         dates = sorted(set((date.year(), date.month(), date.day()) for date in dates))
         dateDisplayFormat = 'yyyy-MM-dd'
+        if dates and controller is not None:
+            firstDate = QDate(*dates[0])
+            lastDate = QDate(*dates[-1])
+            controller.setTemporalExtents(QgsDateTimeRange(
+                QDateTime(firstDate, QTime(0, 0)),
+                QDateTime(lastDate, QTime(23, 59, 59))))
+            controller.setCurrentFrameNumber(0)
+
         if len(dates) > 1 and controller is not None:
             monthNumbers = [year * 12 + month for year, month, day in dates]
             if all(current == previous + 1

@@ -41,7 +41,6 @@ from .algs.idragra_create_field_table import IdragraCreateFieldTable
 from .algs.idragra_report_overview import IdragraReportOverview
 from .algs.idragra_import_from_existing_db import IdragraImportFromExistingDB
 from .algs.idragra_groupstats_by_raster import IdragraGroupStatsByRaster
-from .algs.idragra_import_irrunits_results import IdragraImportIrrUnitsResults
 from .algs.idragra_raster_quality import IdragraRasterQuality
 from .algs.idragra_annual_stats import IdragraAnnualStats
 from .algs.idragra_raster_groupstats import IdragraRasterGroupStats
@@ -106,7 +105,6 @@ class IdrAgraToolsProvider(QgsProcessingProvider):
 						IdragraAnnualStats(),
 						IdragraRasterQuality(),
 						IdragraGroupStatsByRaster(),
-						IdragraImportIrrUnitsResults(),
 						IdragraImportFromExistingDB(),
 						IdragraReportOverview(),
 						IdragraCreateFieldTable(),

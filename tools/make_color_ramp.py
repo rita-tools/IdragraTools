@@ -38,8 +38,6 @@ def replaceColorRamp(vLayer, varToPlot, fieldName='tempvalue', minmax=None,
 	if colors:
 		colRampGrad.setColor1(QColor(colors[0]))
 		colRampGrad.setColor2(QColor(colors[1]))
-	elif varToPlot == 'stp_irr':
-		pass
 	else:
 		colRampGrad.setColor1(QColor(5,113,176))
 		colRampGrad.setColor2(QColor(202,0,32))
@@ -71,8 +69,4 @@ def setColorRamp(vLayer,minVal, maxVal, numSteps, colRampGrad,fieldName = 'tempv
 		renderer = QgsGraduatedSymbolRenderer(fieldName, render_range_list)
 		renderer.updateColorRamp(colRampGrad)
 		vLayer.setRenderer(renderer)
-		vLayer.triggerRepaint()
-
-if __name__ == '__console__':
-	vLayer =  iface.activeLayer()
-	replaceColorRamp(vLayer,'stp_irr')
+	vLayer.triggerRepaint()

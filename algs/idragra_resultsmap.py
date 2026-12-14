@@ -204,7 +204,7 @@ class IdragraResultsMap(QgsProcessingAlgorithm):
 									  (idragraFile, str(e)),True)
 
 		# get list of output of the selected variable
-		fileFilter = '*' + varToUse[4:] + '.asc'
+		fileFilter = '*' + varToUse + '.asc'
 		rootSimPath = os.path.dirname(idragraFile)
 		pathToImport = os.path.join(rootSimPath, outputPath)[:-1]  # because ends with //
 		# print('pathToImport',pathToImport)
@@ -265,7 +265,7 @@ class IdragraResultsMap(QgsProcessingAlgorithm):
 			'flux2': 'net_flux_gw'
 		}
 
-		stepVarName = varToUse[4:]
+		stepVarName = varToUse
 		annualOutputName = annualOutputNames.get(stepVarName)
 		if annualOutputName:
 			self.FEEDBACK.pushInfo(self.tr('Add annual output'))

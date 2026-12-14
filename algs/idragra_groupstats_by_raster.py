@@ -298,7 +298,7 @@ class IdragraGroupStatsByRaster(QgsProcessingAlgorithm):
 
 		# get the list of the output for the selected variable
 
-		fileFilter = '*'+varToUse[4:]+'.asc'
+		fileFilter = '*'+varToUse+'.asc'
 
 		pathToImport = os.path.join(rootSimPath,outputPath)[:-1] # because ends with //
 		#print('pathToImport',pathToImport)

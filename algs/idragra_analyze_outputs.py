@@ -162,7 +162,7 @@ class IdragraAnalyzeOutputs(QgsProcessingAlgorithm):
 		root = os.path.dirname(idragraFile)
 		inputFolder = os.path.normpath(os.path.join(root, settings.get('inputpath', 'geodata')))
 		variable = list(self.STEPNAME.keys())[
-			self.parameterAsEnum(parameters, self.RESVAR, context)][4:]
+			self.parameterAsEnum(parameters, self.RESVAR, context)]
 		periodFiles = self._discoverPeriodFiles(
 			os.path.normpath(os.path.join(root, settings['outputpath'])), variable, settings)
 		if hasattr(tableReference, 'getFeatures'):
@@ -221,7 +221,7 @@ class IdragraAnalyzeOutputs(QgsProcessingAlgorithm):
 			raise RuntimeError(self.tr('A simulation domain layer is required in vector mode.'))
 
 		varIndex = self.parameterAsEnum(parameters, self.RESVAR, context)
-		variable = list(self.STEPNAME.keys())[varIndex][4:]
+		variable = list(self.STEPNAME.keys())[varIndex]
 		settings = self._readSettings(idragraFile)
 		root = os.path.dirname(idragraFile)
 		outputFolder = os.path.normpath(os.path.join(root, settings['outputpath']))
