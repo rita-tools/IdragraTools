@@ -56,6 +56,7 @@ from .tools.executable_selector import select_model_executable, ensure_is_execut
 from .tools.export_land_use import exportLandUse
 from .tools.export_water_sources import makeDischSerie, exportWaterSources
 from .tools.write_pars_to_template import writeParsToTemplate
+from .tools.results_store import SimulationResultStore
 
 cmd_folder = os.path.split(inspect.getfile(inspect.currentframe()))[0]
 if cmd_folder not in sys.path:
@@ -425,6 +426,7 @@ class IdrAgraTools():
                             }
 
         self.DBM = None
+        self.resultStore = None
         self._openingDB = False
         self._pythonPermissionOffered = False
 
@@ -440,6 +442,14 @@ class IdrAgraTools():
         # reload if project is already loaded
         #if QgsProject.instance():
         #    self.loadFromProject()
+
+    def simulationResultStore(self, idragraFile):
+        """Return the session result store configured for a simulation."""
+        if self.resultStore is None:
+            self.resultStore = SimulationResultStore(idragraFile)
+        else:
+            self.resultStore.configure(idragraFile)
+        return self.resultStore
 
     def printSome(self):
         showCriticalMessageBox(self.tr('Not implemented yet'),
@@ -2512,6 +2522,10 @@ class IdrAgraTools():
         if progress:
             progress.setSection(self.tr('Run IdrAgra'))
             progress.setPercentage(0.0)
+        # A run replaces the model outputs, so no result loaded earlier in
+        # this QGIS session can remain valid.
+        if self.resultStore is not None:
+            self.resultStore.clear()
 
         settings = QSettings('UNIMI-DISAA', 'IdrAgraTools')
         configuredExecPath = settings.value('idragraPath', '') or ''
@@ -2980,10 +2994,8 @@ class IdrAgraTools():
 
     def getDischargeFromMaps(self,watDistrAreas = {'11834':24000000,'9999':0},
                              tableName ='irr', progress= None, colMapper = None):
-        from .tools.simulation_results import aggregate_irrigation_units
-
         idragraFile = os.path.join(self.SIMDIC['OUTPUTPATH'], 'idragra_parameters.txt')
-        aggregated = aggregate_irrigation_units(idragraFile, tableName, progress)
+        aggregated = self.simulationResultStore(idragraFile).aggregate_irrigation_units(tableName, progress)
         if aggregated.empty:
             columns = ['DoY'] + ['SubDistr_%s' % group_id
                                  for group_id in watDistrAreas]
@@ -3012,15 +3024,15 @@ class IdrAgraTools():
     def calculateDistrictArea(self,progress,nodata=-9999):
         resDict = {}
 
-        areaFile = os.path.join(self.SIMDIC['OUTPUTPATH'],self.SIMDIC['SPATIALFOLDER'], 'shapearea.asc')
-        irrUnitsFile = os.path.join(self.SIMDIC['OUTPUTPATH'], self.SIMDIC['SPATIALFOLDER'], 'irr_units.asc')
-
-        irrUnitData = np.loadtxt(irrUnitsFile, dtype=np.int32, skiprows=6)
+        idragraFile = os.path.join(self.SIMDIC['OUTPUTPATH'], 'idragra_parameters.txt')
+        store = self.simulationResultStore(idragraFile)
+        areaFile = os.path.join(store.input_folder, 'shapearea.asc')
+        irrUnitData = store.read_input_array('irr_units.asc', np.int32)
         irrUnitList = list(np.unique(irrUnitData))
         if nodata in irrUnitList: irrUnitList.remove(nodata)# remove nodata
 
         try:
-            areaData = np.loadtxt(areaFile, dtype=float, skiprows=6)
+            areaData = store.read_input_array('shapearea.asc', float)
 
             for i in irrUnitList:
                 # print('varData shape',np.shape(varData))
@@ -3476,62 +3488,6 @@ class IdrAgraTools():
         # Get the group index
         groupIndex = len(mygroup.children())
         return groupIndex, mygroup
-
-    def importResultsMap(self):
-        if not self.SIMDIC['VECTOR_MODE']:
-           showCriticalMessageBox(self.tr('Not available function'),
-                                   self.tr('This function is available for VECTOR mode simulation only'),
-                                   self.tr('Consider to use "Make grouped statistics" instead'))
-           return
-
-        # open the selector with the variable to be imported
-        from .forms.resultsmap_dialog import ResultsMapDialog
-
-        dlg = ResultsMapDialog(self.iface.mainWindow(), self.STEPNAME)
-        dlg.show()
-        result = dlg.exec()
-        # See if OK was pressed
-        if result == 1:
-            res = dlg.getData()
-            # TODO: fix dlg update problem
-
-            # self.progressDlg = WorkerDialog(parent=self.iface.mainWindow())
-            # self.progressDlg.show()
-            # feedback = Worker(None)
-            # feedback.reportMessage.connect(self.progressDlg.setText)
-            self.data = None
-
-            def processOutput(progress):
-                idragraFile = os.path.join(self.SIMDIC['OUTPUTPATH'], 'idragra_parameters.txt')
-                #domain_lay = self.getVectorLayerByName('idr_domainmap') # use db domain
-                domain_lay = os.path.join(self.SIMDIC['OUTPUTPATH'], 'geodata','domain.gpkg') # use domain in simulation
-                # TODO: check if input files exist
-                self.data = processing.run("idragratools:IdragraResultMaps",
-                                           {'IDRAGRA_FILE': idragraFile,
-                                            'DOMAIN_LAY': domain_lay,
-                                            'RES_VAR': res['selVarIdx'],
-                                            'OUTPUT_LAY': 'TEMPORARY_OUTPUT'},
-                                           context=None,
-                                           feedback=progress,
-                                           is_child_algorithm=False
-                                           )
-
-            def loadResults():
-                # load data in table view ...
-                if self.data:
-                    self.closeProgressIfNoWarnings()
-                    # add to
-                    groupIndex, mygroup = self.getGroupIndex(self.tr('Analysis'), True)
-                    # mygroup.insertChildNode(groupIndex, QgsLayerTreeLayer(data['OUTPUT_TABLE']))
-                    baseName = '%s' % (list(self.STEPNAME.values())[res['selVarIdx']])
-                    self.data['OUTPUT_LAY'].setName(baseName)
-                    QgsProject.instance().addMapLayer(self.data['OUTPUT_LAY'], False)  # False is the key
-                    mygroup.insertChildNode(groupIndex, QgsLayerTreeLayer(self.data['OUTPUT_LAY']))
-
-            # print('data:',data)
-            self.runAsThread(function=processOutput, onFinished=loadResults, progress=None)
-
-
 
     def _activateAnalysisTemporalNavigation(self, layer):
         """Configure and expose QGIS' animation controls for a result map."""

@@ -1,8 +1,6 @@
 # -*- coding: utf-8 -*-
 
-import glob
 import os
-from datetime import datetime, timedelta
 
 import numpy as np
 import processing
@@ -122,6 +120,9 @@ class IdragraAnalyzeOutputs(QgsProcessingAlgorithm):
 			return self._analyzeVector(parameters, context, feedback)
 		return self._analyzeGrid(parameters, context, feedback)
 
+	def _resultStore(self, idragraFile):
+		return qgis.utils.plugins['IdragraTools'].simulationResultStore(idragraFile)
+
 	def _analyzeGrid(self, parameters, context, feedback):
 		groupSource = self.parameterAsString(parameters, self.GROUPSOURCE, context)
 		common = {
@@ -145,26 +146,50 @@ class IdragraAnalyzeOutputs(QgsProcessingAlgorithm):
 			result[self.OUTPUTRASTERMAPS] = []
 			return result
 
-		common['AGGR_LAY'] = groupSource
-		result = processing.run(
-			'idragratools:IdragraGroupStatsByRaster', common, context=context,
-			feedback=feedback, is_child_algorithm=True)
-		result['OUTPUT_MAP'] = None
-		result[self.OUTPUTRASTERMAPS] = []
+		result = self._analyzePredefinedGrid(
+			parameters, context, feedback, groupSource)
 		if self.parameterAsBoolean(parameters, self.CREATEMAP, context):
 			result[self.OUTPUTRASTERMAPS] = self._createGridMaps(
 				parameters, context, feedback, result['OUTPUT_TABLE'], groupSource)
 		return result
 
-	def _createGridMaps(self, parameters, context, feedback, tableReference, groupSource):
+	def _analyzePredefinedGrid(self, parameters, context, feedback, groupSource):
 		idragraFile = self.parameterAsFile(parameters, self.IDRAGRAFILE, context)
-		settings = self._readSettings(idragraFile)
-		root = os.path.dirname(idragraFile)
-		inputFolder = os.path.normpath(os.path.join(root, settings.get('inputpath', 'geodata')))
 		variable = list(self.STEPNAME.keys())[
 			self.parameterAsEnum(parameters, self.RESVAR, context)]
-		periodFiles = self._discoverPeriodFiles(
-			os.path.normpath(os.path.join(root, settings['outputpath'])), variable, settings)
+		statistic = list(self.AGGRFUNCTIONS.keys())[
+			self.parameterAsEnum(parameters, self.AGGRFUN, context)]
+		result = self._resultStore(idragraFile).aggregate_raster_groups(
+			variable, groupSource, statistic, feedback)
+
+		fields = QgsFields()
+		fields.append(QgsField('timestamp', QVariant.Date))
+		fields.append(QgsField('group_value', QVariant.String))
+		fields.append(QgsField('group_label', QVariant.String))
+		fields.append(QgsField('group_area', QVariant.Double))
+		fields.append(QgsField('stat_value', QVariant.Double))
+		fields.append(QgsField('element_count', QVariant.Int))
+		(sink, tableId) = self.parameterAsSink(
+			parameters, self.OUTPUTTABLE, context, fields,
+			QgsWkbTypes.NoGeometry, QgsCoordinateReferenceSystem())
+		for row in result.itertuples(index=False):
+			feature = QgsFeature(fields)
+			feature.setAttributes([
+				QDate(row.timestamp.year, row.timestamp.month, row.timestamp.day),
+				str(row.group_value), row.group_label, row.group_area,
+				row.stat_value, row.element_count,
+			])
+			sink.addFeature(feature, QgsFeatureSink.FastInsert)
+		return {'OUTPUT_TABLE': tableId, 'OUTPUT_MAP': None,
+				self.OUTPUTRASTERMAPS: []}
+
+	def _createGridMaps(self, parameters, context, feedback, tableReference, groupSource):
+		idragraFile = self.parameterAsFile(parameters, self.IDRAGRAFILE, context)
+		store = self._resultStore(idragraFile)
+		inputFolder = store.input_folder
+		variable = list(self.STEPNAME.keys())[
+			self.parameterAsEnum(parameters, self.RESVAR, context)]
+		periodFiles = store.discover(variable)
 		if hasattr(tableReference, 'getFeatures'):
 			tableLayer = tableReference
 		else:
@@ -222,10 +247,8 @@ class IdragraAnalyzeOutputs(QgsProcessingAlgorithm):
 
 		varIndex = self.parameterAsEnum(parameters, self.RESVAR, context)
 		variable = list(self.STEPNAME.keys())[varIndex]
-		settings = self._readSettings(idragraFile)
-		root = os.path.dirname(idragraFile)
-		outputFolder = os.path.normpath(os.path.join(root, settings['outputpath']))
-		files = self._discoverPeriodFiles(outputFolder, variable, settings)
+		store = self._resultStore(idragraFile)
+		files = store.discover(variable)
 		if not files:
 			raise RuntimeError(self.tr('No output files were found for %s.') % variable)
 
@@ -275,6 +298,9 @@ class IdragraAnalyzeOutputs(QgsProcessingAlgorithm):
 			group['areas'].append(area)
 			if createMap:
 				group['geometries'].append(feature.geometry())
+		if createMap:
+			for group in groups.values():
+				group['geometry'] = QgsGeometry.collectGeometry(group.pop('geometries'))
 
 		statistic = list(self.AGGRFUNCTIONS.keys())[
 			self.parameterAsEnum(parameters, self.AGGRFUN, context)]
@@ -303,9 +329,9 @@ class IdragraAnalyzeOutputs(QgsProcessingAlgorithm):
 				return float(np.ptp(values))
 			raise RuntimeError(self.tr('Unsupported vector statistic: %s') % statistic)
 
+		feedback.pushInfo(self.tr('Gathering %s for each time step...') % self.STEPNAME[variable])
 		for fileIndex, (timestamp, filePath) in enumerate(files):
-			feedback.pushInfo(self.tr('Reading %s') % filePath)
-			values = np.loadtxt(filePath, dtype=float, skiprows=6).reshape(-1)
+			values = store.read_array(filePath, float).reshape(-1)
 			if values.size != len(domainFeatures):
 				raise RuntimeError(self.tr(
 					'Output %s contains %s values, but the domain contains %s features. '
@@ -334,54 +360,9 @@ class IdragraAnalyzeOutputs(QgsProcessingAlgorithm):
 				if mapSink is not None:
 					mapFeature = QgsFeature(fields)
 					mapFeature.setAttributes(attributes)
-					mapFeature.setGeometry(QgsGeometry.collectGeometry(group['geometries']))
+					mapFeature.setGeometry(group['geometry'])
 					mapSink.addFeature(mapFeature, QgsFeatureSink.FastInsert)
 
 			feedback.setProgress(100.0 * (fileIndex + 1) / len(files))
 
 		return {'OUTPUT_TABLE': tableId, 'OUTPUT_MAP': mapId, self.OUTPUTRASTERMAPS: []}
-
-	def _readSettings(self, filename):
-		settings = {
-			'inputpath': 'geodata', 'outputpath': 'simout', 'monthlyflag': True,
-			'startdate': 1, 'deltadate': 366,
-		}
-		with open(filename, 'r') as stream:
-			for line in stream:
-				parts = line.replace(' ', '').strip().split('=', 1)
-				if len(parts) != 2:
-					continue
-				key, value = parts[0].lower(), parts[1]
-				if key in ('inputpath', 'outputpath'):
-					settings[key] = value
-				elif key == 'monthlyflag':
-					settings[key] = value.upper() != 'F'
-				elif key in ('startdate', 'deltadate'):
-					settings[key] = int(value)
-		return settings
-
-	def _discoverPeriodFiles(self, folder, variable, settings):
-		result = []
-		for filePath in glob.glob(os.path.join(folder, '*_%s.asc' % variable)):
-			name = os.path.basename(filePath)
-			try:
-				year = int(name[:4])
-				if '_month' in name:
-					start = name.index('_month') + len('_month')
-					month = int(name[start:name.index('_', start)])
-					if month == 12:
-						timestamp = datetime(year + 1, 1, 1) - timedelta(days=1)
-					else:
-						timestamp = datetime(year, month + 1, 1) - timedelta(days=1)
-				elif '_step' in name:
-					start = name.index('_step') + len('_step')
-					step = int(name[start:name.index('_', start)])
-					timestamp = datetime(year, 1, 1) + timedelta(
-						days=settings['startdate'] + step * settings['deltadate'] - 2)
-					timestamp = min(timestamp, datetime(year, 12, 31))
-				else:
-					continue
-			except (ValueError, IndexError):
-				continue
-			result.append((timestamp, filePath))
-		return sorted(result, key=lambda item: item[0])

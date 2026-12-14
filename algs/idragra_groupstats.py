@@ -110,6 +110,9 @@ class IdragraGroupStats(QgsProcessingAlgorithm):
 		"""
 		return self.tr('Make statistics by group')
 
+	def flags(self):
+		return super().flags() | QgsProcessingAlgorithm.FlagHideFromToolbox
+
 	def group(self):
 		"""
 		Returns the name of the group this algorithm belongs to. This string
@@ -205,6 +208,7 @@ class IdragraGroupStats(QgsProcessingAlgorithm):
 		self.FEEDBACK = feedback
 		# get params
 		idragraFile = self.parameterAsFile(parameters, self.IDRAGRAFILE, context)
+		store = qgis.utils.plugins['IdragraTools'].simulationResultStore(idragraFile)
 
 		aggrLay = self.parameterAsVectorLayer(parameters, self.AGGRLAY, context)
 
@@ -300,11 +304,7 @@ class IdragraGroupStats(QgsProcessingAlgorithm):
 
 		# get the list of the output for the selected variable
 
-		fileFilter = '*'+varToUse+'.asc'
-		rootSimPath = os.path.dirname(idragraFile)
-		pathToImport = os.path.join(rootSimPath,outputPath)[:-1] # because ends with //
-		#print('pathToImport',pathToImport)
-		fileList = glob.glob(os.path.join(pathToImport, fileFilter))
+		fileList = [path for unusedTimestamp, path in store.discover(varToUse)]
 		#print('fileList',fileList)
 		nOfFiles = len(fileList)
 		stepFeedback = QgsProcessingMultiStepFeedback(nOfFiles + 1, feedback)
