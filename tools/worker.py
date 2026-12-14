@@ -47,6 +47,7 @@ class Worker(QgsProcessingFeedback):#(QtCore.QObject):
 		self.parent = parent
 		self._flag = True
 		self.exception = None
+		self.hasWarnings = False
 		self.function = function
 		self.args = args
 		self.kwargs = kwargs
@@ -105,6 +106,7 @@ class Worker(QgsProcessingFeedback):#(QtCore.QObject):
 			self.reportMessage.emit(self.decode(text), 'red')
 			self.stop()
 		elif not self._isRoutineProcessingMessage(text): #%PS%: ignore errors like "Attribute value ... of feature ... cannot be exactly burned to an output band of type Float32."
+			self.hasWarnings = True
 			self.reportMessage.emit(self.decode(text), 'blue')
 	
 	def setText(self, text):

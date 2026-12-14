@@ -32,9 +32,13 @@ from qgis.PyQt.QtGui import QColor
 from qgis.core import QgsGradientColorRamp, QgsGradientStop,QgsMapLayer,QgsClassificationEqualInterval,QgsRendererRange,QgsGraduatedSymbolRenderer,QgsSymbol
 ## https://gis.stackexchange.com/questions/342352/apply-a-color-ramp-to-vector-layer-using-pyqgis3
 
-def replaceColorRamp(vLayer,varToPlot,fieldName = 'tempvalue',minmax = None):
+def replaceColorRamp(vLayer, varToPlot, fieldName='tempvalue', minmax=None,
+					 colors=None):
 	colRampGrad = QgsGradientColorRamp()
-	if varToPlot == 'stp_irr':
+	if colors:
+		colRampGrad.setColor1(QColor(colors[0]))
+		colRampGrad.setColor2(QColor(colors[1]))
+	elif varToPlot == 'stp_irr':
 		pass
 	else:
 		colRampGrad.setColor1(QColor(5,113,176))

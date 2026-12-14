@@ -41,8 +41,15 @@ class GroupstatsDialog(QDialog):
 	FILELIST = {}
 	VARLIST = {}
 	FUNLIST = {}
+	GROUP_SOURCES = {
+		'soiluse': 'Land use',
+		'irr_units': 'Irrigation unit',
+		'soilid': 'Soil type',
+		'irr_meth': 'Irrigation method',
+		'custom': 'Custom polygon zones...',
+	}
 	
-	def __init__(self, parent=None, varDict ={}, funDict = {}):
+	def __init__(self, parent=None, varDict ={}, funDict = {}, vectorMode=False):
 		QDialog.__init__(self, parent)
 		# Set up the user interface from Designer.
 		uiFilePath = os.path.abspath(os.path.join(os.path.dirname(__file__), 'groupstats_dialog.ui'))
@@ -51,16 +58,37 @@ class GroupstatsDialog(QDialog):
 
 		self.VARDICT = varDict
 		self.FUNDICT = funDict
+		self.vectorMode = vectorMode
+		self.groupSources = ({
+			'feature': self.tr('No grouping — individual simulation features'),
+			'land_use': self.tr('Land use'),
+			'irrunit_id': self.tr('Irrigation unit'),
+			'soil_id': self.tr('Soil type'),
+			'irrmeth_id': self.tr('Irrigation method'),
+		} if vectorMode else self.GROUP_SOURCES)
 
 		# populate list of variable
 		self.VAR_CB.addItems(list(self.VARDICT.values()))
 		self.GROUPBY_FUN_CB.addItems(list(self.FUNDICT.values()))
+		self.GROUPBY_SOURCE_CB.addItems([self.tr(label) for label in self.groupSources.values()])
+		self.TEMPORAL_CB.addItem(self.tr('As simulated'))
 		# populate list of layer
 		self.GROUPBY_LAY_CB.setFilters(QgsMapLayerProxyModel.PolygonLayer)
 		self.GROUPBY_LAY_CB.setCurrentIndex(-1)
 
 		# connect combobox
 		self.GROUPBY_LAY_CB.layerChanged.connect(self.GROUPBY_FLD_CB.setLayer)  # setLayer is a native slot function
+		self.GROUPBY_SOURCE_CB.currentIndexChanged.connect(self.updateGroupingControls)
+		self.updateGroupingControls()
+		if self.vectorMode:
+			self.CREATE_MAP_CB.setVisible(True)
+			self.CREATE_MAP_CB.setChecked(True)
+			if '_mean' in self.FUNDICT:
+				self.GROUPBY_FUN_CB.setCurrentIndex(list(self.FUNDICT.keys()).index('_mean'))
+			if '_sum' in self.FUNDICT:
+				sumItem = self.GROUPBY_FUN_CB.model().item(list(self.FUNDICT.keys()).index('_sum'))
+				if sumItem:
+					sumItem.setEnabled(False)
 
 		self.buttonBox.accepted.connect(self.accept)
 		self.buttonBox.rejected.connect(self.reject)
@@ -83,16 +111,34 @@ class GroupstatsDialog(QDialog):
 		selFun = list(self.FUNDICT.keys())[selFunIdx]
 
 
-		selGroupLay = self.GROUPBY_LAY_CB.currentLayer().source()
-		selGroupName = self.GROUPBY_LAY_CB.currentLayer().name()
-		selGroupField = self.GROUPBY_FLD_CB.currentText()
-
-		selMerge = self.MERGE_CB.isChecked()
+		groupSource = list(self.groupSources.keys())[self.GROUPBY_SOURCE_CB.currentIndex()]
+		if groupSource == 'custom':
+			selGroupLay = self.GROUPBY_LAY_CB.currentLayer().source()
+			selGroupName = self.GROUPBY_LAY_CB.currentLayer().name()
+			selGroupField = self.GROUPBY_FLD_CB.currentText()
+		else:
+			selGroupLay = None
+			selGroupName = self.tr(self.groupSources[groupSource])
+			selGroupField = None
 
 
 		return {'selVarIdx':selVarIdx,
+				'groupSource':groupSource,
 				'selGroupLay':selGroupLay,
 				'selGroupField':selGroupField,
 				'selGroupName':selGroupName,
 				'selFunIdx':selFunIdx,
-				'selMerge':selMerge}
+				'temporalAggregation':self.TEMPORAL_CB.currentIndex(),
+				'selMerge':self.MERGE_CB.isChecked(),
+				'createMap':self.CREATE_MAP_CB.isChecked()}
+
+	def updateGroupingControls(self):
+		isCustom = list(self.groupSources.keys())[self.GROUPBY_SOURCE_CB.currentIndex()] == 'custom'
+		for widget in (self.GROUPBY_LAY_CB, self.GROUPBY_FLD_CB, self.CUSTOM_INFO_LB,
+					   self.MERGE_CB):
+			widget.setVisible(isCustom)
+		self.CREATE_MAP_CB.setVisible(True)
+		if self.vectorMode:
+			isFeature = list(self.groupSources.keys())[self.GROUPBY_SOURCE_CB.currentIndex()] == 'feature'
+			self.GROUPBY_FUN_LB.setVisible(not isFeature)
+			self.GROUPBY_FUN_CB.setVisible(not isFeature)

@@ -44,7 +44,7 @@ from qgis.core import (QgsProcessing,
 					   QgsFeatureRequest,
 					   QgsFields,
 					   QgsField,
-					   QgsFeature)
+					   QgsFeature, QgsWkbTypes, QgsCoordinateReferenceSystem)
 import numpy as np
 from datetime import datetime,timedelta
 import os
@@ -171,7 +171,8 @@ class IdragraGroupStatsByRaster(QgsProcessingAlgorithm):
 		self.addParameter(QgsProcessingParameterEnum(self.AGGRFUN, self.tr('Aggregation function'),
 													 list(self.AGGRFUNCTIONS.values())))
 
-		self.addParameter(QgsProcessingParameterFeatureSink (self.OUTPUTTABLE, self.tr('Select output file'),QgsProcessing.TypeVectorPolygon))
+		self.addParameter(QgsProcessingParameterFeatureSink(
+			self.OUTPUTTABLE, self.tr('Output statistics table'), QgsProcessing.TypeVector))
 
 	def processAlgorithm(self, parameters, context, feedback):
 		"""
@@ -195,16 +196,20 @@ class IdragraGroupStatsByRaster(QgsProcessingAlgorithm):
 
 		fldList = QgsFields()
 		fldList.append(QgsField('timestamp', QVariant.Date))
-		fldList.append(QgsField('wsid', QVariant.Int))
-		fldList.append(QgsField('recval', QVariant.Double))
-		fldList.append(QgsField('count', QVariant.Double))
+		fldList.append(QgsField('group_value', QVariant.String))
+		fldList.append(QgsField('group_label', QVariant.String))
+		fldList.append(QgsField('group_area', QVariant.Double))
+		fldList.append(QgsField('stat_value', QVariant.Double))
+		fldList.append(QgsField('element_count', QVariant.Int))
 
 		# get output file
 		(sink, dest_id) = self.parameterAsSink(
 			parameters,
 			self.OUTPUTTABLE,
 			context,
-			fldList
+			fldList,
+			QgsWkbTypes.NoGeometry,
+			QgsCoordinateReferenceSystem()
 		)
 
 		# loop in the idragra project file
@@ -245,14 +250,51 @@ class IdragraGroupStatsByRaster(QgsProcessingAlgorithm):
 			self.FEEDBACK.reportError(self.tr('Cannot parse %s because %s') %
 									  (idragraFile, str(e)),True)
 
-		# TODO: get raster base map
 		rootSimPath = os.path.dirname(idragraFile)
+		inputFolder = os.path.join(rootSimPath, inputPath)
+		areaPath = os.path.join(inputFolder, 'shapearea.asc')
+		if os.path.isfile(areaPath):
+			areaData = np.loadtxt(areaPath, dtype=float, skiprows=6)
+		else:
+			with open(os.path.join(inputFolder, 'domain.asc'), 'r') as domainFile:
+				header = [domainFile.readline().split() for _ in range(6)]
+			cellSize = float(next(parts[1] for parts in header if parts[0].lower() == 'cellsize'))
+			areaData = None
+		staticGroupFiles = {
+			'irr_units': 'irr_units.asc',
+			'soilid': 'soilid.asc',
+		}
+		temporalGroupFiles = {
+			'irr_meth': 'irr_meth_%s.asc',
+			'soiluse': 'soiluse_%s.asc',
+		}
+		groupDataCache = {}
 
-		baseFileName = os.path.join(rootSimPath,inputPath,layToUse+'.asc')
-		# create a grid file
-		baseData = np.loadtxt(baseFileName,dtype=np.int32,skiprows=6)
-		baseList = list(np.unique(baseData))
-		baseList.remove(nodata)
+		def groupDataForYear(year):
+			cacheKey = year if layToUse in temporalGroupFiles else 'static'
+			if cacheKey not in groupDataCache:
+				if layToUse in temporalGroupFiles:
+					groupFile = temporalGroupFiles[layToUse] % year
+				else:
+					groupFile = staticGroupFiles[layToUse]
+				groupPath = os.path.join(inputFolder, groupFile)
+				if not os.path.isfile(groupPath):
+					raise RuntimeError(self.tr('Grouping raster not found: %s') % groupPath)
+				self.FEEDBACK.pushInfo(self.tr('Using grouping raster %s') % groupPath)
+				groupDataCache[cacheKey] = np.loadtxt(groupPath, dtype=np.int32, skiprows=6)
+			return groupDataCache[cacheKey]
+
+		statFunctions = {
+			'_count': lambda values: values.size,
+			'_sum': np.sum,
+			'_mean': np.mean,
+			'_median': np.median,
+			'_stdev': np.std,
+			'_min': np.min,
+			'_max': np.max,
+			'_range': np.ptp,
+			'_variance': np.var,
+		}
 
 		# get the list of the output for the selected variable
 
@@ -263,7 +305,7 @@ class IdragraGroupStatsByRaster(QgsProcessingAlgorithm):
 		fileList = glob.glob(os.path.join(pathToImport, fileFilter))
 		#print('fileList',fileList)
 		nOfFiles = len(fileList)
-		i = 0.
+		fileIndex = 0
 		yearList = []
 		for f in fileList:
 			# parse file name
@@ -297,23 +339,34 @@ class IdragraGroupStatsByRaster(QgsProcessingAlgorithm):
 			self.FEEDBACK.pushInfo(self.tr('Processing %s --> %s'%(f,parsedDate)))
 			if parsedDate:
 				varData = np.loadtxt(f, dtype=float, skiprows=6)
+				baseData = groupDataForYear(y)
+				if baseData.shape != varData.shape:
+					raise RuntimeError(self.tr(
+						'Grouping raster and result raster have different dimensions: %s and %s') %
+						(baseData.shape, varData.shape))
+				valid = np.logical_and(baseData != nodata, varData != nodata)
+				for groupValue in np.unique(baseData[valid]):
+					groupMask = baseData == groupValue
+					values = varData[np.logical_and(valid, groupMask)]
+					calcVal = statFunctions[aggrFun](values)
+					countVal = values.size
+					if areaData is not None:
+						groupArea = np.sum(areaData[np.logical_and(groupMask, areaData != nodata)])
+					else:
+						groupArea = np.count_nonzero(groupMask) * cellSize * cellSize
 
-				for i in baseList:
-					mask = np.where(np.logical_and(baseData[:,:] == i,varData[:,:] != nodata))
-					calcVal = (np.mean(varData[mask]))
-					countVal = (np.count_nonzero(mask))
-
-					#self.FEEDBACK.pushInfo('i=%s, calcVal=%s, countVal=%s'%(type(i),type(calcVal),type(countVal)))
 					feat = QgsFeature(fldList)
-					feat['wsid'] = i.item()
-					feat['recval'] = calcVal.item()
-					feat['count'] = countVal
+					feat['group_value'] = str(groupValue.item())
+					feat['group_label'] = str(groupValue.item())
+					feat['group_area'] = float(groupArea)
+					feat['stat_value'] = float(calcVal)
+					feat['element_count'] = int(countVal)
 					feat['timestamp'] = parsedDate
 
 					sink.addFeature(feat, QgsFeatureSink.FastInsert)
 
-			i+=1.
-			self.FEEDBACK.setProgress(100.0*i/nOfFiles)
+			fileIndex += 1
+			self.FEEDBACK.setProgress(100.0*fileIndex/nOfFiles)
 
 		# yearList.remove(nodata)
 		# yearList = sorted(yearList)

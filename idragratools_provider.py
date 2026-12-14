@@ -69,6 +69,7 @@ from .algs.idragra_export_meteodata import IdragraExportMeteodata
 from .algs.idragra_rasterize_domain import IdragraRasterizeDomain
 from .algs.idragra_export_weights import IdragraExportWeights
 from .algs.idragra_get_from_dtm import IdragraGetFromDtm
+from .algs.idragra_analyze_outputs import IdragraAnalyzeOutputs
 
 class IdrAgraToolsProvider(QgsProcessingProvider):
 
@@ -77,6 +78,7 @@ class IdrAgraToolsProvider(QgsProcessingProvider):
 
 		# Load algorithms
 		self.alglist = [IdragraExportSpatialdataAlgorithm(),
+						IdragraAnalyzeOutputs(),
 						IdragraImportSimoutput(),
 						IdragraImportTimeserie(),
 						IdragraRasterizeMaptable(),
