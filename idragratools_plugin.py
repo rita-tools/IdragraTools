@@ -2842,6 +2842,10 @@ class IdrAgraTools():
 
     def computeNodeDischarge(self, progress=None):
         destTable = 'node_disc'
+        nodesDF = self.DBM.getTableAsDF('SELECT * FROM idr_nodes')
+        if nodesDF.empty:
+            raise RuntimeError(self.tr('Unable to calculate node water demand: no nodes were found.'))
+
         # first clear all record in destination table
         if progress: progress.setText(self.tr('Clearing data from table...'))
         sql = 'DELETE FROM %s;' % destTable
@@ -2851,9 +2855,9 @@ class IdrAgraTools():
             progress.setText(self.tr('Command stopped because the following error: %s') % msg)
             return
 
-        self.computeDischarge(destTable,progress)
+        self.computeDischarge(destTable, progress, nodesDF)
 
-    def computeDischarge(self,destTable,progress):
+    def computeDischarge(self, destTable, progress, nodesDF=None):
         # read discharge tables from output file
         yearList = self.SIMDIC['YEARS']
         irrFromDiversionDF = None
@@ -2869,7 +2873,10 @@ class IdrAgraTools():
         irrdistrDF['outlet_node'] = irrdistrDF['outlet_node'].astype(int, errors='ignore')
 
         # get nodes table
-        nodesDF = self.DBM.getTableAsDF('SELECT * FROM idr_nodes')
+        if nodesDF is None:
+            nodesDF = self.DBM.getTableAsDF('SELECT * FROM idr_nodes')
+        if nodesDF.empty:
+            raise RuntimeError(self.tr('Unable to calculate node water demand: no nodes were found.'))
         nodesDF.fillna(value=0, inplace=True)
         nodesDF['id'] = nodesDF['id'].astype(int, errors='ignore')
         nodesDF['node_type'] = nodesDF['node_type'].astype(int, errors='ignore')
