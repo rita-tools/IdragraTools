@@ -31,7 +31,7 @@ __revision__ = '$Format:%H$'
 import glob
 import qgis
 from qgis.PyQt.QtGui import QIcon
-from qgis.PyQt.QtCore import QCoreApplication, QVariant
+from qgis.PyQt.QtCore import QCoreApplication, QDate, QVariant
 from qgis.core import (QgsProcessing,
 					   QgsProcessingFeedback,
 					   QgsFeatureSink,
@@ -39,6 +39,7 @@ from qgis.core import (QgsProcessing,
 					   QgsProcessingParameterFeatureSource,
 					   QgsProcessingParameterFeatureSink,
 					   QgsProcessingParameterEnum,
+					   QgsProcessingParameterNumber,
 					   QgsProcessingParameterFile,
 					   QgsProcessingParameterBoolean,
 					   QgsProcessingParameterField,
@@ -75,6 +76,8 @@ class IdragraGroupStats(QgsProcessingAlgorithm):
 	AGGRFLD = 'AGGR_FLD'
 	AGGRVAR = 'AGGR_VAR'
 	AGGRFUN = 'AGGR_FUN'
+	TEMPORALAGGR = 'TEMPORAL_AGGR'
+	TEMPORALDAYS = 'TEMPORAL_DAYS'
 	OUTPUTTABLE = 'OUTPUT_TABLE'
 	CREATEMAP = 'CREATE_MAP'
 	OUTPUTMAP = 'OUTPUT_MAP'
@@ -191,6 +194,13 @@ class IdragraGroupStats(QgsProcessingAlgorithm):
 
 		self.addParameter(QgsProcessingParameterEnum(self.AGGRFUN, self.tr('Aggregation function'),
 													 list(self.AGGRFUNCTIONS.values())))
+		self.addParameter(QgsProcessingParameterEnum(
+			self.TEMPORALAGGR, self.tr('Temporal aggregation'),
+			[self.tr('Native output timestep'), self.tr('Simulation total'), self.tr('Yearly'),
+			 self.tr('Monthly'), self.tr('Weekly'), self.tr('Every X days')]))
+		self.addParameter(QgsProcessingParameterNumber(
+			self.TEMPORALDAYS, self.tr('Number of days'),
+			QgsProcessingParameterNumber.Integer, 30, False, 1, 3660))
 
 
 		self.addParameter(QgsProcessingParameterFeatureSink(
@@ -222,6 +232,10 @@ class IdragraGroupStats(QgsProcessingAlgorithm):
 
 		aggrFunIdx = self.parameterAsEnum(parameters, self.AGGRFUN, context)
 		aggrFun = list(self.AGGRFUNCTIONS.keys())[aggrFunIdx]
+		temporalKeys = ('native', 'total', 'yearly', 'monthly', 'weekly', 'days')
+		temporalAggregation = temporalKeys[
+			self.parameterAsEnum(parameters, self.TEMPORALAGGR, context)]
+		temporalDays = self.parameterAsInt(parameters, self.TEMPORALDAYS, context)
 		zonalStatCodes = {
 			'_count': 0,
 			'_sum': 1,
@@ -304,7 +318,18 @@ class IdragraGroupStats(QgsProcessingAlgorithm):
 
 		# get the list of the output for the selected variable
 
-		fileList = [path for unusedTimestamp, path in store.discover(varToUse)]
+		periods = store.temporal_result_periods(
+			varToUse, temporalAggregation, temporalDays, feedback)
+		fileList = []
+		referencePath = store.discover(varToUse)[0][1]
+		artifacts = qgis.utils.plugins['IdragraTools'].simulationResultArtifacts()
+		for periodIndex, period in enumerate(periods):
+			path = period.get('path')
+			if path is None:
+				path = artifacts.write_raster_array(
+					referencePath, store.period_values(period),
+					'%s_custom_%04d' % (varToUse, periodIndex + 1))
+			fileList.append((period, path))
 		#print('fileList',fileList)
 		nOfFiles = len(fileList)
 		stepFeedback = QgsProcessingMultiStepFeedback(nOfFiles + 1, feedback)
@@ -326,32 +351,13 @@ class IdragraGroupStats(QgsProcessingAlgorithm):
 			stepFeedback.setProgress(100.0)
 
 		i = 0.
-		for f in fileList:
+		for period, f in fileList:
 			stepFeedback.setCurrentStep(int(i) + 1)
 			# parse file name
 			fname = os.path.basename(f)
 			# extract date time
-			parsedDate = None
-			if monthlyFlag:
-				# 2000_month1_caprise
-				try:
-					y = int(fname[0:4])
-					tokStart = fname.index('_month')+len('_month')
-					tokEnd = fname.index('_', tokStart)
-					s = int(fname[tokStart:tokEnd])
-					parsedDate = self.monthToDate(year=y, month = s)
-				except:
-					pass
-			else:
-				# 2000_step1_caprise.asc
-				if '_step' in fname:
-					#self.FEEDBACK.pushInfo(self.tr('last file %s') % fname)
-					y = int(fname[0:4])
-					tokStart = fname.index('_step')+len('_step')
-					tokEnd = fname.index('_',tokStart)
-					s = int(fname[tokStart:tokEnd])
-					# step to date
-					parsedDate = self.stepToDate(year=y,step = s,periodStart =startDate, periodDelta = deltaDate)
+			periodDate = period['timestamp']
+			parsedDate = QDate(periodDate.year, periodDate.month, periodDate.day)
 
 			stepFeedback.pushInfo(self.tr('Processing raster %s --> %s'%(f,parsedDate)))
 			if parsedDate:

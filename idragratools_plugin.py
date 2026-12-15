@@ -3501,7 +3501,11 @@ class IdrAgraTools():
         from .forms.groupstats_dialog import GroupstatsDialog
 
         vectorMode = bool(self.SIMDIC['VECTOR_MODE'])
-        dlg = GroupstatsDialog(self.iface.mainWindow(), self.STEPNAME, self.AGGRFUNCTIONS, vectorMode=vectorMode)
+        idragraFile = os.path.join(self.SIMDIC['OUTPUTPATH'],'idragra_parameters.txt')
+        resultStore = self.simulationResultStore(idragraFile)
+        dlg = GroupstatsDialog(
+            self.iface.mainWindow(), self.STEPNAME, self.AGGRFUNCTIONS,
+            vectorMode=vectorMode, simulationSettings=resultStore.settings)
         dlg.show()
         result = dlg.exec()
         # See if OK was pressed
@@ -3516,7 +3520,6 @@ class IdrAgraTools():
             self.data = None
 
             def processOutput(progress):
-                idragraFile = os.path.join(self.SIMDIC['OUTPUTPATH'],'idragra_parameters.txt')
                 domainLayer = (os.path.join(self.SIMDIC['OUTPUTPATH'], 'geodata', 'domain.gpkg')
                                if vectorMode else None)
                 self.data = processing.run("idragratools:IdragraAnalyzeOutputs",
@@ -3530,6 +3533,7 @@ class IdrAgraTools():
                                 'MERGE': res['selMerge'],
                                 'AGGR_FUN': res['selFunIdx'],
                                 'TEMPORAL_AGGR': res['temporalAggregation'],
+                                'TEMPORAL_DAYS': res['temporalDays'],
                                 'CREATE_MAP': res['createMap'],
                                 'OUTPUT_TABLE': 'TEMPORARY_OUTPUT',
                                 'OUTPUT_MAP': 'TEMPORARY_OUTPUT' if res['createMap'] else None},

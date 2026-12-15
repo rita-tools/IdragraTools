@@ -30,6 +30,7 @@ class AnalysisOutputVisualizer:
         output_map = data.get('OUTPUT_MAP')
         raster_paths = data.get('OUTPUT_RASTER_MAPS', [])
         metadata = self._metadata(data.get('OUTPUT_RASTER_METADATA'))
+        result_periods = self._parse_periods(metadata.get('__periods__', []))
 
         insertion_index = (self._map_insert_index(group)
                            if output_map or raster_paths else group_index)
@@ -53,21 +54,22 @@ class AnalysisOutputVisualizer:
             QgsProject.instance().addMapLayer(output_map, False)
             group.insertChildNode(next_index, QgsLayerTreeLayer(output_map))
             next_index += 1
-            self._activate_temporal_navigation(output_map)
+            self._activate_temporal_navigation(output_map, periods=result_periods)
 
         for raster_path in raster_paths:
             layer_metadata = metadata.get(raster_path, {})
             dates = self._parse_dates(layer_metadata.get('dates', []))
+            periods = self._parse_periods(layer_metadata.get('periods', []))
             raster_layer = QgsRasterLayer(
                 raster_path, base_name + self.plugin.tr(' — temporal map'), 'gdal')
             self._style_temporal_raster(
                 raster_layer, layer_metadata.get('value_range'))
             if raster_layer.isValid() and dates:
-                self._configure_temporal_raster(raster_layer, dates)
+                self._configure_temporal_raster(raster_layer, dates, periods)
             QgsProject.instance().addMapLayer(raster_layer, False)
             group.insertChildNode(next_index, QgsLayerTreeLayer(raster_layer))
             next_index += 1
-            self._activate_temporal_navigation(raster_layer, dates)
+            self._activate_temporal_navigation(raster_layer, dates, periods)
 
     def _base_name(self, selection, vector_mode):
         grouping_name = selection['selGroupName']
@@ -104,6 +106,18 @@ class AnalysisOutputVisualizer:
                 continue
         return dates
 
+    @staticmethod
+    def _parse_periods(values):
+        periods = []
+        for value in values:
+            try:
+                periods.append((
+                    datetime.strptime(value['start'][:10], '%Y-%m-%d'),
+                    datetime.strptime(value['end'][:10], '%Y-%m-%d')))
+            except (KeyError, TypeError, ValueError):
+                continue
+        return periods
+
     def _map_insert_index(self, group):
         control_points_name = self.plugin.LYRNAME['idr_control_points']
         for index, node in enumerate(group.children()):
@@ -138,7 +152,7 @@ class AnalysisOutputVisualizer:
         layer.setRenderer(renderer)
 
     @staticmethod
-    def _configure_temporal_raster(layer, dates):
+    def _configure_temporal_raster(layer, dates, periods=None):
         temporal = layer.temporalProperties()
         temporal.setIsActive(True)
         temporal.setMode(Qgis.RasterTemporalMode.FixedRangePerBand)
@@ -153,6 +167,14 @@ class AnalysisOutputVisualizer:
             for previous, current in zip(dates, dates[1:]))
         ranges = {}
         for band_index, timestamp in enumerate(dates, 1):
+            if periods and band_index <= len(periods):
+                period_start, period_end = periods[band_index - 1]
+                start = QDateTime(QDate(
+                    period_start.year, period_start.month, period_start.day), QTime(0, 0))
+                end = QDateTime(QDate(
+                    period_end.year, period_end.month, period_end.day), QTime(0, 0))
+                ranges[band_index] = QgsDateTimeRange(start, end, True, False)
+                continue
             if monthly:
                 start = QDateTime(
                     QDate(timestamp.year, timestamp.month, 1), QTime(0, 0))
@@ -175,7 +197,7 @@ class AnalysisOutputVisualizer:
         temporal.setFixedRangePerBand(ranges)
 
     # Loading a temporal layer automatically opens the temporal navigation panel with the correct settings
-    def _activate_temporal_navigation(self, layer, dates=None):
+    def _activate_temporal_navigation(self, layer, dates=None, periods=None):
         controller = self.canvas.temporalController()
         if dates is None:
             dates = [feature['timestamp'] for feature in layer.getFeatures()]
@@ -191,12 +213,38 @@ class AnalysisOutputVisualizer:
             if value.isValid():
                 normalized_dates.append((value.year(), value.month(), value.day()))
         dates = sorted(set(normalized_dates))
+        if len(dates) <= 1:
+            return # No temporal navigation is needed for a single date
         display_format = 'yyyy-MM-dd'
         extent_start = (QDateTime(QDate(*dates[0]), QTime(0, 0))
                         if dates else None)
         extent_end = (QDateTime(QDate(*dates[-1]), QTime(23, 59, 59))
                       if dates else None)
-        if len(dates) > 1 and controller is not None:
+        if periods:
+            first_start, last_end = periods[0][0], periods[-1][1]
+            extent_start = QDateTime(QDate(
+                first_start.year, first_start.month, first_start.day), QTime(0, 0))
+            extent_end = QDateTime(QDate(
+                last_end.year, last_end.month, last_end.day), QTime(0, 0))
+        if periods and controller is not None:
+            monthly_periods = all(
+                start.day == 1 and
+                (end.year * 12 + end.month) == (start.year * 12 + start.month + 1)
+                for start, end in periods)
+            yearly_periods = all(
+                start.month == 1 and start.day == 1 and
+                end == datetime(start.year + 1, 1, 1)
+                for start, end in periods)
+            if monthly_periods:
+                display_format = 'MMMM yyyy'
+                controller.setFrameDuration(QgsInterval(1, Qgis.TemporalUnit.Months))
+            elif yearly_periods:
+                display_format = 'yyyy'
+                controller.setFrameDuration(QgsInterval(1, Qgis.TemporalUnit.Years))
+            else:
+                duration = max(1, (periods[0][1] - periods[0][0]).days)
+                controller.setFrameDuration(QgsInterval(duration, Qgis.TemporalUnit.Days))
+        elif len(dates) > 1 and controller is not None:
             month_numbers = [year * 12 + month for year, month, day in dates]
             if all(current == previous + 1
                    for previous, current in zip(month_numbers, month_numbers[1:])):

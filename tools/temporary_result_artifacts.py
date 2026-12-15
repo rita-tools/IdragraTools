@@ -42,3 +42,22 @@ class TemporaryResultArtifacts:
         dataset = None
         return vrt_path
 
+    # Writes a calculated array while preserving the grid definition of a model output
+    def write_raster_array(self, reference_path, array, name):
+        source = gdal.Open(reference_path)
+        if source is None:
+            raise RuntimeError('Unable to open reference raster: %s' % reference_path)
+        output_path = self.new_path(name, '.tif')
+        destination = gdal.GetDriverByName('GTiff').Create(
+            output_path, source.RasterXSize, source.RasterYSize, 1,
+            gdal.GDT_Float32, options=['COMPRESS=DEFLATE'])
+        destination.SetGeoTransform(source.GetGeoTransform())
+        destination.SetProjection(source.GetProjection())
+        band = destination.GetRasterBand(1)
+        band.SetNoDataValue(-9999)
+        band.WriteArray(array)
+        band.FlushCache()
+        destination = None
+        source = None
+        return output_path
+
