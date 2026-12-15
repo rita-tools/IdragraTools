@@ -10,6 +10,12 @@ from .landuse_library import connect_database, positive_id
 from .parse_par_file import parseParFile
 
 
+def irrigation_filename(method_id, name, max_name_length=64):
+    safe_name = re.sub(r'[\s<>:"/\\|?*]+', '_', str(name)).strip('_.')
+    safe_name = (safe_name or 'irrigation_method')[:max_name_length].rstrip('_.')
+    return '%s_%s.txt' % (int(method_id), safe_name)
+
+
 def irrigation_file_name(filename):
     """Use the filename, without an optional numeric prefix, as the method name."""
     stem = os.path.splitext(os.path.basename(filename))[0].strip()
