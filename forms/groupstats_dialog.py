@@ -42,7 +42,7 @@ class GroupstatsDialog(QDialog):
 	VARLIST = {}
 	FUNLIST = {}
 	GROUP_SOURCES = {
-		'cell': 'No grouping — individual grid cells',
+		'cell': 'No grouping — individual cells',
 		'soiluse': 'Land use',
 		'irr_units': 'Irrigation unit',
 		'soilid': 'Soil type',
@@ -62,7 +62,7 @@ class GroupstatsDialog(QDialog):
 		self.FUNDICT = funDict
 		self.vectorMode = vectorMode
 		self.groupSources = ({
-			'feature': self.tr('No grouping — individual simulation features'),
+			'feature': self.tr('No grouping — individual fields'),
 			'land_use': self.tr('Land use'),
 			'irrunit_id': self.tr('Irrigation unit'),
 			'soil_id': self.tr('Soil type'),
