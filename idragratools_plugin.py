@@ -459,11 +459,6 @@ class IdrAgraTools():
         """Return the session owner for temporary result visualization files."""
         return self.resultArtifacts
 
-    def printSome(self):
-        showCriticalMessageBox(self.tr('Not implemented yet'),
-                                    self.tr('This function is not implemented, I\'m sorry :('),
-                                    self.tr('Really so sorry ...'))
-
     def locateProjectDatabase(self):
         """Reveal the GeoPackage used by the active IdrAgraTools project."""
         dbPath = self.SIMDIC.get('DBFILE', '')
@@ -523,7 +518,6 @@ class IdrAgraTools():
         self.soilMenu = self._addmenu(self.mainMenu, 'Soil', self.tr('Soil'), False)
         self._addmenuitem(self.soilMenu, 'ImportSoilMap', self.tr('Import soil map'), self.importSoilMap, False)
         self._addmenuitem(self.soilMenu, 'ImportSoilProfiles', self.tr('Import soil profiles'), self.importSoilProfiles, False)
-        #self._addmenuitem(self.soilMenu, 'EditSoilType', self.tr('Edit soil type'), self.printSome, False)
 
         self.mainMenu.addMenu(self.soilMenu)
 
@@ -532,7 +526,6 @@ class IdrAgraTools():
         self._addmenuitem(self.landuseMenu, 'ConfigureLandUse', self.tr('Configure land-use classes'),
                           self.configureLandUseClasses, False)
 
-        #self._addmenuitem(self.landuseMenu, 'EditLandUseType', self.tr('Edit land use type'), self.printSome, False)
         self.mainMenu.addMenu(self.landuseMenu)
 
         self.irrigationMenu = self._addmenu(self.mainMenu, 'Irrigation', self.tr('Irrigation'), False)
@@ -544,7 +537,6 @@ class IdrAgraTools():
 
         self._addmenuitem(self.irrigationMenu, 'ImportNodeMap', self.tr('Import node map'),  self.importNodes, False)
         self._addmenuitem(self.irrigationMenu, 'ImportLinkMap', self.tr('Import link map'), self.importLinks, False)
-        #self._addmenuitem(self.irrigationMenu, 'CheckNetwork', self.tr('Check network'), self.printSome, False)
         self._addmenuitem(self.irrigationMenu, 'ImportDischargeData', self.tr('Import discharge data'), self.importDischargeData, False)
 
         self.mainMenu.addMenu(self.irrigationMenu)
