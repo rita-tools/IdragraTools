@@ -118,13 +118,23 @@ def save_assignments(path, assignments):
             raise
 
 
+def gdal_raster_source(source):
+    """Convert the project's compact GeoPackage raster URI to GDAL syntax."""
+    source = os.fspath(source)
+    if source.upper().startswith('GPKG:'):
+        return source
+    if re.match(r'^.+\.gpkg:[^:]+$', source, re.IGNORECASE):
+        return 'GPKG:' + source
+    return source
+
+
 def raster_class_ids(sources, allow_zero=False):
     """Collect exact class values in blocks, excluding each raster's mask/nodata."""
     import numpy as np
     from osgeo import gdal
     ids = set()
     for source in sources:
-        dataset = gdal.Open(source)
+        dataset = gdal.Open(gdal_raster_source(source)) #%PS%: maybe safer than "dataset = gdal.Open(source)"?
         if dataset is None:
             raise ValueError('Unable to open land-use raster: %s.' % source)
         try:
