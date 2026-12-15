@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 
+import json
 import os
 
 import numpy as np
@@ -25,9 +26,12 @@ from qgis.core import (
 	QgsProcessingParameterFile,
 	QgsProcessingParameterString,
 	QgsProcessingOutputMultipleLayers,
+	QgsProcessingOutputString,
 	QgsProcessingUtils,
 	QgsWkbTypes,
 )
+
+from ..tools.raster_display_metadata import raster_value_range
 
 
 class IdragraAnalyzeOutputs(QgsProcessingAlgorithm):
@@ -47,6 +51,7 @@ class IdragraAnalyzeOutputs(QgsProcessingAlgorithm):
 	OUTPUTTABLE = 'OUTPUT_TABLE'
 	OUTPUTMAP = 'OUTPUT_MAP'
 	OUTPUTRASTERMAPS = 'OUTPUT_RASTER_MAPS'
+	OUTPUTRASTERMETADATA = 'OUTPUT_RASTER_METADATA'
 
 	def tr(self, string):
 		return QCoreApplication.translate('Processing', string)
@@ -113,6 +118,8 @@ class IdragraAnalyzeOutputs(QgsProcessingAlgorithm):
 			optional=True, createByDefault=False))
 		self.addOutput(QgsProcessingOutputMultipleLayers(
 			self.OUTPUTRASTERMAPS, self.tr('Output temporal raster maps')))
+		self.addOutput(QgsProcessingOutputString(
+			self.OUTPUTRASTERMETADATA, self.tr('Temporal raster metadata')))
 
 	def processAlgorithm(self, parameters, context, feedback):
 		vectorMode = self.parameterAsBoolean(parameters, self.VECTORMODE, context)
@@ -123,10 +130,35 @@ class IdragraAnalyzeOutputs(QgsProcessingAlgorithm):
 	def _resultStore(self, idragraFile):
 		return qgis.utils.plugins['IdragraTools'].simulationResultStore(idragraFile)
 
+	def _artifacts(self):
+		return qgis.utils.plugins['IdragraTools'].simulationResultArtifacts()
+
+	@staticmethod
+	def _rasterMetadata(path, timestamps, valueRange):
+		return json.dumps({path: {
+			'dates': [timestamp.strftime('%Y-%m-%d') for timestamp in timestamps],
+			'value_range': list(valueRange) if valueRange is not None else None,
+		}})
+
 	def _analyzeGrid(self, parameters, context, feedback):
 		groupSource = self.parameterAsString(parameters, self.GROUPSOURCE, context)
+		idragraFile = self.parameterAsFile(parameters, self.IDRAGRAFILE, context)
+		variable = list(self.STEPNAME.keys())[
+			self.parameterAsEnum(parameters, self.RESVAR, context)]
+		if groupSource == 'cell':
+			store = self._resultStore(idragraFile)
+			series = store.discover(variable)
+			artifacts = self._artifacts()
+			stackPath = artifacts.build_temporal_raster_stack(
+				variable, series)
+			valueRange = raster_value_range(series)
+			feedback.setProgress(100.0)
+			return {'OUTPUT_TABLE': None, 'OUTPUT_MAP': None,
+					self.OUTPUTRASTERMAPS: [stackPath],
+					self.OUTPUTRASTERMETADATA: self._rasterMetadata(
+						stackPath, [item[0] for item in series], valueRange)}
 		common = {
-			'IDRAGRA_FILE': self.parameterAsFile(parameters, self.IDRAGRAFILE, context),
+			'IDRAGRA_FILE': idragraFile,
 			'AGGR_VAR': self.parameterAsEnum(parameters, self.RESVAR, context),
 			'AGGR_FUN': self.parameterAsEnum(parameters, self.AGGRFUN, context),
 			'OUTPUT_TABLE': parameters[self.OUTPUTTABLE],
@@ -144,13 +176,17 @@ class IdragraAnalyzeOutputs(QgsProcessingAlgorithm):
 				'idragratools:IdragraGroupStats', common, context=context,
 				feedback=feedback, is_child_algorithm=True)
 			result[self.OUTPUTRASTERMAPS] = []
+			result[self.OUTPUTRASTERMETADATA] = '{}'
 			return result
 
 		result = self._analyzePredefinedGrid(
 			parameters, context, feedback, groupSource)
 		if self.parameterAsBoolean(parameters, self.CREATEMAP, context):
-			result[self.OUTPUTRASTERMAPS] = self._createGridMaps(
+			path, timestamps, valueRange = self._createGridMap(
 				parameters, context, feedback, result['OUTPUT_TABLE'], groupSource)
+			result[self.OUTPUTRASTERMAPS] = [path]
+			result[self.OUTPUTRASTERMETADATA] = self._rasterMetadata(
+				path, timestamps, valueRange)
 		return result
 
 	def _analyzePredefinedGrid(self, parameters, context, feedback, groupSource):
@@ -181,9 +217,9 @@ class IdragraAnalyzeOutputs(QgsProcessingAlgorithm):
 			])
 			sink.addFeature(feature, QgsFeatureSink.FastInsert)
 		return {'OUTPUT_TABLE': tableId, 'OUTPUT_MAP': None,
-				self.OUTPUTRASTERMAPS: []}
+				self.OUTPUTRASTERMAPS: [], self.OUTPUTRASTERMETADATA: '{}'}
 
-	def _createGridMaps(self, parameters, context, feedback, tableReference, groupSource):
+	def _createGridMap(self, parameters, context, feedback, tableReference, groupSource):
 		idragraFile = self.parameterAsFile(parameters, self.IDRAGRAFILE, context)
 		store = self._resultStore(idragraFile)
 		inputFolder = store.input_folder
@@ -203,6 +239,8 @@ class IdragraAnalyzeOutputs(QgsProcessingAlgorithm):
 			dateValue = feature['timestamp']
 			dateKey = dateValue.toString('yyyy-MM-dd') if hasattr(dateValue, 'toString') else str(dateValue)[:10]
 			valuesByDate.setdefault(dateKey, {})[int(feature['group_value'])] = float(feature['stat_value'])
+		allStatistics = [value for dateValues in valuesByDate.values()
+						 for value in dateValues.values()]
 
 		staticFiles = {'irr_units': 'irr_units.asc', 'soilid': 'soilid.asc'}
 		temporalFiles = {'irr_meth': 'irr_meth_%s.asc', 'soiluse': 'soiluse_%s.asc'}
@@ -222,8 +260,8 @@ class IdragraAnalyzeOutputs(QgsProcessingAlgorithm):
 			for groupValue, statistic in valuesByDate.get(dateKey, {}).items():
 				mapped[groups == groupValue] = statistic
 
-			outputPath = QgsProcessingUtils.generateTempFilename(
-				'%s_%s_%s.tif' % (variable, groupSource, dateKey))
+			outputPath = self._artifacts().new_path(
+				'%s_%s_%s' % (variable, groupSource, dateKey), '.tif')
 			destination = gdal.GetDriverByName('GTiff').Create(
 				outputPath, source.RasterXSize, source.RasterYSize, 1, gdal.GDT_Float32,
 				options=['COMPRESS=DEFLATE'])
@@ -235,9 +273,12 @@ class IdragraAnalyzeOutputs(QgsProcessingAlgorithm):
 			band.FlushCache()
 			destination = None
 			source = None
-			outputs.append(outputPath)
+			outputs.append((timestamp, outputPath))
 			feedback.setProgress(100.0 * (index + 1) / len(periodFiles))
-		return outputs
+		stackPath = self._artifacts().build_temporal_raster_stack(variable, outputs)
+		valueRange = ((min(allStatistics), max(allStatistics))
+					  if allStatistics else None)
+		return stackPath, [item[0] for item in outputs], valueRange
 
 	def _analyzeVector(self, parameters, context, feedback):
 		idragraFile = self.parameterAsFile(parameters, self.IDRAGRAFILE, context)
@@ -365,4 +406,5 @@ class IdragraAnalyzeOutputs(QgsProcessingAlgorithm):
 
 			feedback.setProgress(100.0 * (fileIndex + 1) / len(files))
 
-		return {'OUTPUT_TABLE': tableId, 'OUTPUT_MAP': mapId, self.OUTPUTRASTERMAPS: []}
+		return {'OUTPUT_TABLE': tableId, 'OUTPUT_MAP': mapId,
+				self.OUTPUTRASTERMAPS: [], self.OUTPUTRASTERMETADATA: '{}'}

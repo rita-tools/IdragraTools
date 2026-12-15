@@ -57,6 +57,8 @@ from .tools.export_land_use import exportLandUse
 from .tools.export_water_sources import makeDischSerie, exportWaterSources
 from .tools.write_pars_to_template import writeParsToTemplate
 from .tools.results_store import SimulationResultStore
+from .tools.temporary_result_artifacts import TemporaryResultArtifacts
+from .tools.analysis_output_visualizer import AnalysisOutputVisualizer
 
 cmd_folder = os.path.split(inspect.getfile(inspect.currentframe()))[0]
 if cmd_folder not in sys.path:
@@ -64,7 +66,7 @@ if cmd_folder not in sys.path:
 
 from qgis.core import Qgis, QgsApplication, QgsMapLayer, QgsProject, QgsProviderRegistry, QgsVectorLayer, \
     QgsGeometry, QgsFeature, QgsFeatureRequest, QgsExpression, QgsEditorWidgetSetup, QgsEditFormConfig, QgsAction, \
-    QgsAttributeEditorField, QgsRasterLayer, QgsRectangle, QgsDateTimeRange, QgsInterval
+    QgsAttributeEditorField, QgsRasterLayer, QgsRectangle
 try:
     from qgis.core import QgsAttributeEditorAction
 except ImportError:  # QGIS < 3.22
@@ -74,9 +76,9 @@ try:
 except ImportError:
     QgsFileUtils = None
 from qgis.PyQt.QtCore import QVariant
-from qgis.PyQt.QtCore import QSettings, Qt, QUrl, QDate, QDateTime, QTime, QTimer
+from qgis.PyQt.QtCore import QSettings, Qt, QUrl
 from qgis.PyQt.QtGui import QDesktopServices, QIcon, QPixmap
-from qgis.PyQt.QtWidgets import QMenu, QMessageBox, QProgressBar, QFileDialog, QInputDialog, QDockWidget, QDateTimeEdit
+from qgis.PyQt.QtWidgets import QMenu, QMessageBox, QProgressBar, QFileDialog, QInputDialog
 from .qt_compat import QAction
 from .idragratools_provider import IdrAgraToolsProvider
 from .forms.custom_input import *
@@ -427,6 +429,8 @@ class IdrAgraTools():
 
         self.DBM = None
         self.resultStore = None
+        self.resultArtifacts = TemporaryResultArtifacts()
+        self.analysisOutputVisualizer = AnalysisOutputVisualizer(self)
         self._openingDB = False
         self._pythonPermissionOffered = False
 
@@ -450,6 +454,10 @@ class IdrAgraTools():
         else:
             self.resultStore.configure(idragraFile)
         return self.resultStore
+
+    def simulationResultArtifacts(self):
+        """Return the session owner for temporary result visualization files."""
+        return self.resultArtifacts
 
     def printSome(self):
         showCriticalMessageBox(self.tr('Not implemented yet'),
@@ -3489,91 +3497,11 @@ class IdrAgraTools():
         groupIndex = len(mygroup.children())
         return groupIndex, mygroup
 
-    def _activateAnalysisTemporalNavigation(self, layer):
-        """Configure and expose QGIS' animation controls for a result map."""
-        controller = self.canvas.temporalController()
-        dates = []
-        for feature in layer.getFeatures():
-            value = feature['timestamp']
-            if isinstance(value, QDateTime):
-                value = value.date()
-            if not isinstance(value, QDate):
-                value = QDate.fromString(str(value)[:10], 'yyyy-MM-dd')
-            if value.isValid():
-                dates.append(value)
-        dates = sorted(set((date.year(), date.month(), date.day()) for date in dates))
-        dateDisplayFormat = 'yyyy-MM-dd'
-        if dates and controller is not None:
-            firstDate = QDate(*dates[0])
-            lastDate = QDate(*dates[-1])
-            controller.setTemporalExtents(QgsDateTimeRange(
-                QDateTime(firstDate, QTime(0, 0)),
-                QDateTime(lastDate, QTime(23, 59, 59))))
-            controller.setCurrentFrameNumber(0)
-
-        if len(dates) > 1 and controller is not None:
-            monthNumbers = [year * 12 + month for year, month, day in dates]
-            if all(current == previous + 1
-                   for previous, current in zip(monthNumbers, monthNumbers[1:])):
-                dateDisplayFormat = 'MMMM yyyy'
-                controller.setFrameDuration(
-                    QgsInterval(1, Qgis.TemporalUnit.Months))
-            elif all(current[0] == previous[0] + 1
-                     for previous, current in zip(dates, dates[1:])):
-                dateDisplayFormat = 'yyyy'
-                controller.setFrameDuration(
-                    QgsInterval(1, Qgis.TemporalUnit.Years))
-            else:
-                qDates = [QDate(year, month, day) for year, month, day in dates]
-                daySteps = [previous.daysTo(current)
-                            for previous, current in zip(qDates, qDates[1:])]
-                if daySteps and min(daySteps) > 0:
-                    controller.setFrameDuration(
-                        QgsInterval(min(daySteps), Qgis.TemporalUnit.Days))
-
-            # Open ready for playback, but leave the animation paused so that
-            # creating a result map never unexpectedly starts moving the map.
-            controller.setNavigationMode(Qgis.TemporalNavigationMode.Animated)
-
-        # QGIS does not expose this dock through QgsInterface, but its QAction
-        # has had this stable object name throughout QGIS 3 and 4.
-        action = self.iface.mainWindow().findChild(QAction, 'mActionTemporalController')
-        if action is not None and (not action.isCheckable() or not action.isChecked()):
-            action.trigger()
-        QTimer.singleShot(
-            0, lambda displayFormat=dateDisplayFormat:
-            self._compactTemporalControllerDock(displayFormat))
-
-    def _compactTemporalControllerDock(self, dateDisplayFormat='yyyy-MM-dd'):
-        """Format and shrink QGIS' temporal controller."""
-        mainWindow = self.iface.mainWindow()
-        for dock in mainWindow.findChildren(QDockWidget):
-            identity = '%s %s' % (dock.objectName(), dock.windowTitle())
-            if 'temporal' not in identity.lower() or not dock.isVisible():
-                continue
-            for editor in dock.findChildren(QDateTimeEdit):
-                editor.setDisplayFormat(dateDisplayFormat)
-            dock.setMinimumHeight(0)
-            targetHeight = max(1, dock.minimumSizeHint().height())
-            mainWindow.resizeDocks([dock], [targetHeight], Qt.Vertical)
-            break
-
-    def _analysisMapInsertIndex(self, group):
-        """Place new result maps below Control points and above older maps."""
-        controlPointsName = self.LYRNAME['idr_control_points']
-        for index, node in enumerate(group.children()):
-            layer = node.layer() if isinstance(node, QgsLayerTreeLayer) else None
-            if layer is not None and layer.name() == controlPointsName:
-                return index + 1
-        return 0
-
     def analyzeSimulationOutputs(self):
         from .forms.groupstats_dialog import GroupstatsDialog
 
         vectorMode = bool(self.SIMDIC['VECTOR_MODE'])
-        dlg = GroupstatsDialog(
-            self.iface.mainWindow(), self.STEPNAME, self.AGGRFUNCTIONS,
-            vectorMode=vectorMode)
+        dlg = GroupstatsDialog(self.iface.mainWindow(), self.STEPNAME, self.AGGRFUNCTIONS, vectorMode=vectorMode)
         dlg.show()
         result = dlg.exec()
         # See if OK was pressed
@@ -3607,65 +3535,10 @@ class IdrAgraTools():
                                 'OUTPUT_MAP': 'TEMPORARY_OUTPUT' if res['createMap'] else None},
                                context=None, feedback=progress, is_child_algorithm=False)
             def loadResults():
-                # load data in table view ...
                 if self.data:
                     self.closeProgressIfNoWarnings()
-                    # add to
-                    groupIndex, mygroup = self.getGroupIndex(self.tr('Analysis'),True)
-                    #mygroup.insertChildNode(groupIndex, QgsLayerTreeLayer(data['OUTPUT_TABLE']))
-                    groupingName = res['selGroupName']
-                    if res['selGroupField']:
-                        groupingName += ' — ' + res['selGroupField']
-                    if vectorMode:
-                        baseName = '%s — by %s' % (
-                            list(self.STEPNAME.values())[res['selVarIdx']], groupingName)
-                    else:
-                        baseName = '%s — %s by %s' % (
-                            list(self.STEPNAME.values())[res['selVarIdx']],
-                            list(self.AGGRFUNCTIONS.values())[res['selFunIdx']], groupingName)
-                    self.data['OUTPUT_TABLE'].setName(baseName)
-                    self.data['OUTPUT_TABLE'].setDisplayExpression('"group_label"')
-                    outputMap = self.data.get('OUTPUT_MAP')
-                    resultInsertIndex = (self._analysisMapInsertIndex(mygroup)
-                                         if outputMap else groupIndex)
-                    QgsProject.instance().addMapLayer(self.data['OUTPUT_TABLE'], False)  # False is the key
-                    mygroup.insertChildNode(
-                        resultInsertIndex,
-                        QgsLayerTreeLayer(self.data['OUTPUT_TABLE']))
-                    if outputMap:
-                        from .tools.make_color_ramp import replaceColorRamp
-                        outputMap.setName(baseName + self.tr(' — temporal map'))
-                        outputMap.setDisplayExpression('"group_label"')
-                        temporal = outputMap.temporalProperties()
-                        temporal.setIsActive(True)
-                        temporal.setMode(temporal.ModeFeatureDateTimeInstantFromField)
-                        temporal.setStartField('timestamp')
+                    self.analysisOutputVisualizer.load(self.data, res, vectorMode)
 
-                        # Style the values belonging to each animation period.
-                        replaceColorRamp(
-                            outputMap, '', fieldName='stat_value',
-                            colors=('white', 'red'))
-                        QgsProject.instance().addMapLayer(outputMap, False)
-                        mygroup.insertChildNode(
-                            resultInsertIndex + 1,
-                            QgsLayerTreeLayer(outputMap))
-                        self._activateAnalysisTemporalNavigation(outputMap)
-                    for rasterPath in self.data.get('OUTPUT_RASTER_MAPS', []):
-                        rasterName = os.path.splitext(os.path.basename(rasterPath))[0]
-                        rasterLayer = QgsRasterLayer(rasterPath, rasterName, 'gdal')
-                        dateMatch = re.search(r'(\d{4}-\d{2}-\d{2})', rasterName)
-                        if dateMatch and rasterLayer.isValid():
-                            dateValue = QDate.fromString(dateMatch.group(1), 'yyyy-MM-dd')
-                            temporal = rasterLayer.temporalProperties()
-                            temporal.setIsActive(True)
-                            temporal.setMode(temporal.ModeFixedTemporalRange)
-                            temporal.setFixedTemporalRange(QgsDateTimeRange(
-                                QDateTime(dateValue, QTime(0, 0)),
-                                QDateTime(dateValue, QTime(23, 59, 59))))
-                        QgsProject.instance().addMapLayer(rasterLayer, False)
-                        mygroup.insertChildNode(groupIndex, QgsLayerTreeLayer(rasterLayer))
-
-            #print('data:',data)
             self.runAsThread(function=processOutput, onFinished=loadResults,progress=None)
 
 

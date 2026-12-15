@@ -42,6 +42,7 @@ class GroupstatsDialog(QDialog):
 	VARLIST = {}
 	FUNLIST = {}
 	GROUP_SOURCES = {
+		'cell': 'No grouping — individual grid cells',
 		'soiluse': 'Land use',
 		'irr_units': 'Irrigation unit',
 		'soilid': 'Soil type',
@@ -133,12 +134,16 @@ class GroupstatsDialog(QDialog):
 				'createMap':self.CREATE_MAP_CB.isChecked()}
 
 	def updateGroupingControls(self):
-		isCustom = list(self.groupSources.keys())[self.GROUPBY_SOURCE_CB.currentIndex()] == 'custom'
+		groupSource = list(self.groupSources.keys())[self.GROUPBY_SOURCE_CB.currentIndex()]
+		isCustom = groupSource == 'custom'
 		for widget in (self.GROUPBY_LAY_CB, self.GROUPBY_FLD_CB, self.CUSTOM_INFO_LB,
 					   self.MERGE_CB):
 			widget.setVisible(isCustom)
 		self.CREATE_MAP_CB.setVisible(True)
-		if self.vectorMode:
-			isFeature = list(self.groupSources.keys())[self.GROUPBY_SOURCE_CB.currentIndex()] == 'feature'
-			self.GROUPBY_FUN_LB.setVisible(not isFeature)
-			self.GROUPBY_FUN_CB.setVisible(not isFeature)
+		isIndividual = groupSource == ('feature' if self.vectorMode else 'cell')
+		self.GROUPBY_FUN_LB.setVisible(not isIndividual)
+		self.GROUPBY_FUN_CB.setVisible(not isIndividual)
+		if not self.vectorMode:
+			self.CREATE_MAP_CB.setEnabled(not isIndividual)
+			if isIndividual:
+				self.CREATE_MAP_CB.setChecked(True)
