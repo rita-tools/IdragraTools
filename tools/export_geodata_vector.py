@@ -433,15 +433,6 @@ class ExportGeodataVector(QObject):
                             parsDict={},
                             templateName='rice_soilparam.txt')
 
-        # export control points
-        cellListFile = os.path.join(self.sim_dict['OUTPUTPATH'], 'cells.txt')
-        controlPointMap = db_name + '|layername=idr_control_points'
-
-        processing.run("idragratools:IdragraExportControlPointsVector",
-                       {'DOMAIN_LAY': final_file, 'ROW_COL': 'row_count',
-                        'CP_LAY': controlPointMap, 'ID_COL': 'id',
-                        'DEST_FILE': cellListFile})
-
         self.feedback.setPercentage(100.0)
         
     def assignHydrGroup(self,max_depth,wt_depth,min_ksat50,min_ksat100):

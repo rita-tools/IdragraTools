@@ -34,6 +34,22 @@ from .check_value import checkValue
 from .landuse_library import crop_filename
 from .write_pars_to_template import writeParsToTemplate
 
+# Export the .tab crop parameters files and the soil-use list
+def exportCropFiles(DBM, outputPath, landusesFolder, progress, tr=None):
+	if tr is None:
+		tr = lambda text: text
+
+	progress.setSection(tr('Export crop files'))
+	path2fielduse = os.path.join(outputPath, landusesFolder)
+	if not os.path.exists(path2fielduse):
+		os.makedirs(path2fielduse)
+	else:
+		progress.pushInfo(tr('Directory %s already exists and will be overwritten') % path2fielduse, False)
+
+	soiluseIds = exportLandUse(DBM, path2fielduse, progress, tr)
+	progress.setPercentage(100.)
+	return soiluseIds
+
 # Align columns using whitespaces, each column as wide as its longest entry
 def formatCropTable(headers, rows):
 	rows = [[str(value) for value in row] for row in rows]

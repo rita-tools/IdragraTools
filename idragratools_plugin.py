@@ -54,7 +54,8 @@ from .tools.export_irrigation_method import exportIrrigationMethod
 from .forms.new_db_dialog import NewDbDialog
 from .tools.utils import returnExtent
 from .tools.executable_selector import select_model_executable, ensure_is_executable
-from .tools.export_land_use import exportLandUse
+from .tools.export_land_use import exportCropFiles
+from .tools.export_control_points import exportControlPoints
 from .tools.export_water_sources import makeDischSerie, exportWaterSources
 from .tools.write_pars_to_template import writeParsToTemplate
 from .tools.results_store import SimulationResultStore
@@ -373,8 +374,6 @@ class IdrAgraTools():
                         'CAPILLARYFLAG':'F',
                         'NOFMETEO':'',
                         'NUMMETEOWEIGTH':5,
-                        'NOFSOILUSES':'',
-                        'SOILUSESLIST':'',
                         'SOILUSEVARFLAG':'T',
                         'RANDWIND':6,
                         'STARTIRRSEASON':1,
@@ -559,14 +558,21 @@ class IdrAgraTools():
         self._addmenuitem(self.simulationMenu, 'RunAll', self.tr('Run all'), self.runAll, False)
         self.simulationMenu.addSeparator()
         self._addmenuitem(self.simulationMenu, 'Step1', self.tr('Set simulation'), self.setSimulation, False)
-        self._addmenuitem(self.simulationMenu, 'Step2', self.tr('Export meteo data'), self.exportMeteoData, False)
-        self._addmenuitem(self.simulationMenu, 'Step3', self.tr('Export spatial data'), self.exportSpatialData, False)
-        self._addmenuitem(self.simulationMenu, 'Step4', self.tr('Export irrigation methods'),
-                          self.exportIrrigationMethods, False)
-
-        self._addmenuitem(self.simulationMenu, 'Step5', self.tr('Export water sources data'), self.exportWaterSourcesData, False)
-        self._addmenuitem(self.simulationMenu, 'Step6', self.tr('Export simulation project'), self.exportSimProj, False)
-        self._addmenuitem(self.simulationMenu, 'Step8', self.tr('Run IdrAgra'),
+        self._addmenuitem(self.simulationMenu, 'Step2', self.tr('Export meteo data'),
+                          lambda: self.runAsThread(self.exportMeteoData, self.updatePars), False)
+        self._addmenuitem(self.simulationMenu, 'Step3', self.tr('Export crop files'),
+                          lambda: self.runAsThread(exportCropFiles, None, self.DBM, self.SIMDIC['OUTPUTPATH'], self.SIMDIC['LANDUSES'], tr=self.tr), False)
+        self._addmenuitem(self.simulationMenu, 'Step4', self.tr('Export spatial data'),
+                          lambda: self.runAsThread(self.exportSpatialData, self.updatePars), False)
+        self._addmenuitem(self.simulationMenu, 'Step5', self.tr('Export control points'),
+                          lambda: self.runAsThread(exportControlPoints, None, self.DBM, self.SIMDIC, tr=self.tr), False)
+        self._addmenuitem(self.simulationMenu, 'Step6', self.tr('Export irrigation methods'),
+                          lambda: self.runAsThread(self.exportIrrigationMethods), False)
+        self._addmenuitem(self.simulationMenu, 'Step7', self.tr('Export water sources data'),
+                          lambda: self.runAsThread(self.exportWaterSourcesData, self.updatePars), False)
+        self._addmenuitem(self.simulationMenu, 'Step8', self.tr('Export simulation project'),
+                          lambda: self.runAsThread(self.exportSimProj, self.updatePars), False)
+        self._addmenuitem(self.simulationMenu, 'Step9', self.tr('Run IdrAgra'),
                           lambda: self.runAsThread(self.runIdrAgra), False)
         self.mainMenu.addMenu(self.simulationMenu)
 
@@ -2131,20 +2137,26 @@ class IdrAgraTools():
                 self.runAllTH))
 
     def runAllTH(self, progress):
-        self.exportMeteoDataTH(progress)
+        self.exportMeteoData(progress)
         self.updatePars()
         progress.setText('')
-        self.exportSpatialDataTH(progress)
+        exportCropFiles(
+            self.DBM, self.SIMDIC['OUTPUTPATH'], self.SIMDIC['LANDUSES'],
+            progress, self.tr)
+        progress.setText('')
+        self.exportSpatialData(progress)
         self.updatePars()
+        progress.setText('')
+        exportControlPoints(self.DBM, self.SIMDIC, progress, self.tr)
         if self.SIMDIC['MODE'] not in [0, '0']: #%PS%: irrigation method is not necessary in mode 0 since IdrAgra 2.3.1
             progress.setText('')
-            self.exportIrrigationMethodsTH(progress)
+            self.exportIrrigationMethods(progress)
             self.updatePars()
         progress.setText('')
-        self.exportWaterSourcesDataTH(progress)
+        self.exportWaterSourcesData(progress)
         self.updatePars()
         progress.setText('')
-        self.exportSimProjTH(progress)
+        self.exportSimProj(progress)
         progress.setText('')
         self.runIdrAgra(progress)
 
@@ -2308,10 +2320,7 @@ class IdrAgraTools():
 
         pass
 
-    def exportIrrigationMethods(self):
-        self.runAsThread(function = self.exportIrrigationMethodsTH, onFinished = None)
-
-    def exportIrrigationMethodsTH(self,progress):
+    def exportIrrigationMethods(self, progress):
         # export irrigation parameters
         progress.setSection(self.tr('Export irrigation parameters'))
         path2irrigation = os.path.join(self.SIMDIC['OUTPUTPATH'], self.SIMDIC['IRRFOLDER'])
@@ -2322,10 +2331,7 @@ class IdrAgraTools():
 
         exportIrrigationMethod(self.DBM, path2irrigation, progress, self.tr)
 
-    def exportMeteoData(self,progress):
-        self.runAsThread(function = self.exportMeteoDataTH, onFinished = self.updatePars)
-
-    def exportMeteoDataTH(self,progress):
+    def exportMeteoData(self, progress):
         progress.setSection(self.tr('Export meteo data'))
         path2Meteodata = os.path.join(self.SIMDIC['OUTPUTPATH'], self.SIMDIC['METEOFOLDER'])
         if not os.path.exists(path2Meteodata):
@@ -2377,29 +2383,9 @@ class IdrAgraTools():
                             parsDict={'YEAR_CONC': CO2Text},
                             templateName='co2_conc.txt')
 
-        progress.setText(self.tr('Export crop parameters'))
-        path2fielduse = os.path.join(self.SIMDIC['OUTPUTPATH'], self.SIMDIC['LANDUSES'])
-        if not os.path.exists(path2fielduse):
-            os.makedirs(path2fielduse)
-        else:
-            progress.pushInfo('Directory %s already exists and will be overwritten' % path2fielduse, False)
-
-        soiluseIds = exportLandUse(self.DBM, path2fielduse, progress, self.tr)
-        #print('soiluseIds',soiluseIds)
-        numOfLanduses = len(soiluseIds)
-        self.SIMDIC['NOFSOILUSES'] = numOfLanduses
-        self.SIMDIC['SOILUSESLIST'] = ' '.join(soiluseIds)
-
         progress.setPercentage(100.)
 
     def exportWaterSourcesData(self, progress):
-        self.runAsThread(function=self.exportWaterSourcesDataTH, onFinished=self.updatePars)
-        # if str(self.SIMDIC['MODE'])=='1':
-        #     self.runAsThread(function = self.exportWaterSourcesDataTH, onFinished = self.updatePars)
-        # else:
-        #     showCriticalMessageBox(self.tr('Water sources are not required by simulation mode'),'','')
-
-    def exportWaterSourcesDataTH(self, progress):
         progress.setSection(self.tr('Export water sources'))
         try:
             path2WSources = os.path.join(self.SIMDIC['OUTPUTPATH'], self.SIMDIC['WATSOURFOLDER'])
@@ -2420,9 +2406,6 @@ class IdrAgraTools():
         progress.setPercentage(100.)
 
     def exportSimProj(self, progress):
-        self.runAsThread(function = self.exportSimProjTH, onFinished = self.updatePars)
-
-    def exportSimProjTH(self,progress):
         # export simulation parameters
         progress.setPercentage(0.)
         progress.setSection(self.tr('Export IdrAgra simulation parameters'))
@@ -2435,12 +2418,7 @@ class IdrAgraTools():
                           os.path.join(self.SIMDIC['OUTPUTPATH'], 'idragra_parameters.txt'))
         progress.setPercentage(100.)
 
-    def exportSpatialData(self,progress):
-        self.runAsThread(function = self.exportSpatialDataTH, onFinished = self.updatePars)
-        #prog = MyProgress()
-        #self.exportSpatialDataTH(prog)
-
-    def exportSpatialDataTH(self,progress=None):
+    def exportSpatialData(self, progress):
         progress.setSection(self.tr('Export spatial data'))
         progress.setProgress(0.0)
 
