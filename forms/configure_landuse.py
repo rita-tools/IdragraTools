@@ -21,6 +21,7 @@ def read_only_item(text):
 def reload_layers(layers):
     for layer in layers:
         layer.dataProvider().reloadData()
+        layer.updateFields()
         layer.triggerRepaint()
 
 

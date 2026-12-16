@@ -181,13 +181,9 @@ class IdragraCreateDB(QgsProcessingAlgorithm):
 		self.FEEDBACK.setProgress(10.0)
 		self.FEEDBACK.pushInfo(self.tr('Import crop types'))
 		path2crop = os.path.join(self.plugin_dir, 'sample', 'crop')
-		fileList = os.listdir(path2crop)
-		for f in fileList:
-			cropDict = parseParFile(filename=os.path.join(path2crop, f), parSep='=', colSep=' ', feedback=self.FEEDBACK, tr=self.tr)
-			cropValues = list(cropDict.values())
-			cropValues += [''] # add option pars
-			sql = "INSERT INTO idr_crop_types VALUES (null,'%s');" % ("','".join(cropValues))
-			msg = self.DBM.executeSQL(sql)
+		from ..tools.landuse_library import import_crops, read_crop_file
+		fileList = [os.path.join(path2crop, f) for f in os.listdir(path2crop) if f.lower().endswith('.txt')]
+		import_crops(self.DBM.DBName, [read_crop_file(filename) for filename in fileList])
 
 		# load irrigation methods
 		self.FEEDBACK.setProgress(20.0)

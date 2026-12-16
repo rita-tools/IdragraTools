@@ -30,7 +30,7 @@ __revision__ = '$Format:%H$'
 
 import os
 from .check_value import checkValue
-from .speaking_name import speakingName
+from .irrigation_library import irrigation_filename
 from .write_pars_to_template import writeParsToTemplate
 
 def checkIrrMethodPars(irrmeth,feedback,tr):
@@ -226,11 +226,8 @@ def exportIrrigationMethod(DBM,outPath, feedback = None,tr=None):
 		# 		   'ADV_OPTS': adv_opts
 		# 		   }
 
-		#loop in used crop and export
-		# save to file
-		#fileName = '%s_%s.txt' % (irrDict['ID'], speakingName(irrDict['NAME']))
-		#print('irrDict',irrDict)
-		fileName = '%s_%s.txt' % (irrId, speakingName(irrDict['NAME']))
+		# Loop through used methods and export them.
+		fileName = irrigation_filename(irrId, irrDict['NAME'])
 
 		writeParsToTemplate(outfile=os.path.join(outPath,fileName),
 									parsDict =  irrDict,

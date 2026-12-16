@@ -34,20 +34,15 @@ from qgis.PyQt.QtGui import QIcon
 from .algs.idragra_create_elev_to_field import IdragraCreateElevToField
 from .algs.idragra_clean_overlap import IdragraCleanOverlap
 from .algs.idragra_multi_join import IdragraMultiJoin
-from .algs.idragra_resultsmap import IdragraResultsMap
 from .algs.idragra_export_control_points_vector import IdragraExportControlPointsVector
 from .algs.idragra_create_raster_to_field import IdragraCreateRasterToField
 from .algs.idragra_create_field_table import IdragraCreateFieldTable
 from .algs.idragra_report_overview import IdragraReportOverview
 from .algs.idragra_import_from_existing_db import IdragraImportFromExistingDB
-from .algs.idragra_groupstats_by_raster import IdragraGroupStatsByRaster
-from .algs.idragra_import_irrunits_results import IdragraImportIrrUnitsResults
 from .algs.idragra_raster_quality import IdragraRasterQuality
 from .algs.idragra_annual_stats import IdragraAnnualStats
-from .algs.idragra_raster_groupstats import IdragraRasterGroupStats
 from .algs.idragra_import_crop_par import IdragraImportCropPar
 from .algs.idragra_bulk_import_timeserie import IdragraBulkImportTimeserie
-from .algs.idragra_statserie import IdragraStatserie
 from .algs.idragra_export_control_points_grid import IdragraExportControlPointsGrid
 from .algs.idragra_calc_waterdepth import IdragraCalcWaterDepth
 from .algs.idragra_rasterize_time_map import IdragraRasterizeTimeMap
@@ -69,6 +64,7 @@ from .algs.idragra_export_meteodata import IdragraExportMeteodata
 from .algs.idragra_rasterize_domain import IdragraRasterizeDomain
 from .algs.idragra_export_weights import IdragraExportWeights
 from .algs.idragra_get_from_dtm import IdragraGetFromDtm
+from .algs.idragra_analyze_outputs import IdragraAnalyzeOutputs
 
 class IdrAgraToolsProvider(QgsProcessingProvider):
 
@@ -77,6 +73,7 @@ class IdrAgraToolsProvider(QgsProcessingProvider):
 
 		# Load algorithms
 		self.alglist = [IdragraExportSpatialdataAlgorithm(),
+						IdragraAnalyzeOutputs(),
 						IdragraImportSimoutput(),
 						IdragraImportTimeserie(),
 						IdragraRasterizeMaptable(),
@@ -97,20 +94,15 @@ class IdrAgraToolsProvider(QgsProcessingProvider):
 						IdragraRasterizeTimeMap(),
 						IdragraCalcWaterDepth(),
 						IdragraExportControlPointsGrid(),
-						IdragraStatserie(),
 						IdragraBulkImportTimeserie(),
 						IdragraImportCropPar(),
-						IdragraRasterGroupStats(),
 						IdragraAnnualStats(),
 						IdragraRasterQuality(),
-						IdragraGroupStatsByRaster(),
-						IdragraImportIrrUnitsResults(),
 						IdragraImportFromExistingDB(),
 						IdragraReportOverview(),
 						IdragraCreateFieldTable(),
 						IdragraCreateRasterToField(),
 						IdragraExportControlPointsVector(),
-						IdragraResultsMap(),
 						IdragraMultiJoin(),
 						IdragraCleanOverlap(),
 						IdragraCreateElevToField()

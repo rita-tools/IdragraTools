@@ -12,7 +12,7 @@ except ImportError:
 
 from qgis.PyQt.QtPrintSupport import QPrinter
 from qgis.PyQt.QtWidgets import QApplication, QMainWindow, QFileDialog
-from qgis.PyQt.QtCore import QUrl, pyqtSignal
+from qgis.PyQt.QtCore import Qt, QUrl, pyqtSignal
 
 from ..qt_compat import QAction
 
@@ -27,6 +27,7 @@ class ReportDialog(QMainWindow):
     def __init__(self, parent = None,url = None):
         QMainWindow.__init__(self, parent)
         self.setWindowTitle('IdrAgra Tools')
+        self.setWindowState(self.windowState() | Qt.WindowMaximized)
         self.current_url = ''
         self.initMenu()
 

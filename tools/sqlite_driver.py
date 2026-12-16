@@ -328,7 +328,11 @@ class SQLiteDriver(QObject):
 																lai text,
 																hc text,
 																sr text,
-																adv_opts text
+														adv_opts text,
+														cn text,
+														fc text,
+														r_stress text,
+														ky text
 																);
 					
 								DROP TABLE IF EXISTS  idr_irrmet_types;
@@ -356,27 +360,7 @@ class SQLiteDriver(QObject):
 							"""
 		self.executeSQL(initTableSQL)
 		
-		self.initStepResults()
-
 		#self.initControlPointResults() # results query at runtime is preferred
-		
-	def initStepResults(self):
-		# step results refere to idragra spatial output
-		sql = """
-				DROP TABLE IF EXISTS  stp_caprise; CREATE TABLE stp_caprise (fid INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, timestamp text,wsid integer,recval double);
-				DROP TABLE IF EXISTS  stp_et_act; CREATE TABLE stp_et_act (fid INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, timestamp text,wsid integer,recval double);
-				DROP TABLE IF EXISTS  stp_et_pot; CREATE TABLE stp_et_pot (fid INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, timestamp text,wsid integer,recval double);
-				DROP TABLE IF EXISTS  stp_flux2; CREATE TABLE stp_flux2 (fid INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, timestamp text,wsid integer,recval double);
-				DROP TABLE IF EXISTS  stp_irr; CREATE TABLE stp_irr (fid INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, timestamp text,wsid integer,recval double);
-				DROP TABLE IF EXISTS  stp_irr_distr; CREATE TABLE stp_irr_distr (fid INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, timestamp text,wsid integer,recval double);
-				DROP TABLE IF EXISTS  stp_irr_loss; CREATE TABLE stp_irr_loss (fid INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, timestamp text,wsid integer,recval double);
-				DROP TABLE IF EXISTS  stp_irr_privw; CREATE TABLE stp_irr_privw (fid INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, timestamp text,wsid integer,recval double);
-				DROP TABLE IF EXISTS  stp_prec; CREATE TABLE stp_prec (fid INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, timestamp text,wsid integer,recval double);
-				DROP TABLE IF EXISTS  stp_runoff; CREATE TABLE stp_runoff (fid INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, timestamp text,wsid integer,recval double);
-				DROP TABLE IF EXISTS  stp_trasp_act; CREATE TABLE stp_trasp_act (fid INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, timestamp text,wsid integer,recval double);
-				DROP TABLE IF EXISTS  stp_trasp_pot; CREATE TABLE stp_trasp_pot (fid INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, timestamp text,wsid integer,recval double);
-		"""
-		self.executeSQL(sql)
 
 	def initControlPointResults(self):
 		# step results refere to idragra spatial output

@@ -31,7 +31,7 @@ __revision__ = '$Format:%H$'
 import glob
 import qgis
 from qgis.PyQt.QtGui import QIcon
-from qgis.PyQt.QtCore import QCoreApplication, QVariant
+from qgis.PyQt.QtCore import QCoreApplication, QDate, QVariant
 from qgis.core import (QgsProcessing,
 					   QgsProcessingFeedback,
 					   QgsFeatureSink,
@@ -39,13 +39,15 @@ from qgis.core import (QgsProcessing,
 					   QgsProcessingParameterFeatureSource,
 					   QgsProcessingParameterFeatureSink,
 					   QgsProcessingParameterEnum,
+					   QgsProcessingParameterNumber,
 					   QgsProcessingParameterFile,
 					   QgsProcessingParameterBoolean,
 					   QgsProcessingParameterField,
 					   QgsFields,
 					   QgsField,
-					   QgsVectorLayer,
-					   QgsFeature, QgsProcessingUtils)
+					   QgsVectorLayer, QgsProcessingMultiStepFeedback, QgsFeatureRequest,
+					   QgsFeature, QgsProcessingUtils, QgsWkbTypes,
+					   QgsCoordinateReferenceSystem)
 import processing
 from datetime import datetime,timedelta
 import os
@@ -74,7 +76,11 @@ class IdragraGroupStats(QgsProcessingAlgorithm):
 	AGGRFLD = 'AGGR_FLD'
 	AGGRVAR = 'AGGR_VAR'
 	AGGRFUN = 'AGGR_FUN'
+	TEMPORALAGGR = 'TEMPORAL_AGGR'
+	TEMPORALDAYS = 'TEMPORAL_DAYS'
 	OUTPUTTABLE = 'OUTPUT_TABLE'
+	CREATEMAP = 'CREATE_MAP'
+	OUTPUTMAP = 'OUTPUT_MAP'
 	FEEDBACK: QgsProcessingFeedback
 
 	def __init__(self):
@@ -107,6 +113,9 @@ class IdragraGroupStats(QgsProcessingAlgorithm):
 		"""
 		return self.tr('Make statistics by group')
 
+	def flags(self):
+		return super().flags() | QgsProcessingAlgorithm.FlagHideFromToolbox
+
 	def group(self):
 		"""
 		Returns the name of the group this algorithm belongs to. This string
@@ -136,12 +145,14 @@ class IdragraGroupStats(QgsProcessingAlgorithm):
 						<b>Parameters:</b>
 						IdrAgra file: the parameters file used for the IdrAgra simulation (*.txt) [IDRAGRA_FILE]
 						Aggregation map: the vector layer that define aggregation areas [AGGR_LAY]
-						Merge: merge shapes by field value [MERGE]
+						Aggregate polygons: collect shapes by field value [MERGE]
 						Aggregation field: the field that define aggregation groups [AGGR_FLD]
 						Aggregation variable: the variable to be aggregated [AGGR_VAR]
 						Aggregation function: the function to be used for aggregation [AGGR_FUN]
 						Distribution function: the function to be used for daily distribution over the perod [DISTR_FUN]
-						Output table: the resultant table [OUTPUT_TABLE]
+						Output table: the resultant non-spatial table [OUTPUT_TABLE]
+						Create temporal map: duplicate group geometries for every output date [CREATE_MAP]
+						Output temporal map: optional spatial result [OUTPUT_MAP]
 						"""
 		
 		return self.tr(helpStr)
@@ -183,9 +194,22 @@ class IdragraGroupStats(QgsProcessingAlgorithm):
 
 		self.addParameter(QgsProcessingParameterEnum(self.AGGRFUN, self.tr('Aggregation function'),
 													 list(self.AGGRFUNCTIONS.values())))
+		self.addParameter(QgsProcessingParameterEnum(
+			self.TEMPORALAGGR, self.tr('Temporal aggregation'),
+			[self.tr('Native output timestep'), self.tr('Simulation total'), self.tr('Yearly'),
+			 self.tr('Monthly'), self.tr('Weekly'), self.tr('Every X days')]))
+		self.addParameter(QgsProcessingParameterNumber(
+			self.TEMPORALDAYS, self.tr('Number of days'),
+			QgsProcessingParameterNumber.Integer, 30, False, 1, 3660))
 
 
-		self.addParameter(QgsProcessingParameterFeatureSink (self.OUTPUTTABLE, self.tr('Select output file'),QgsProcessing.TypeVectorPolygon))
+		self.addParameter(QgsProcessingParameterFeatureSink(
+			self.OUTPUTTABLE, self.tr('Output statistics table'), QgsProcessing.TypeVector))
+		self.addParameter(QgsProcessingParameterBoolean(
+			self.CREATEMAP, self.tr('Also create a temporal map layer'), False))
+		self.addParameter(QgsProcessingParameterFeatureSink(
+			self.OUTPUTMAP, self.tr('Output temporal map'), QgsProcessing.TypeVectorPolygon,
+			optional=True, createByDefault=False))
 
 	def processAlgorithm(self, parameters, context, feedback):
 		"""
@@ -194,10 +218,12 @@ class IdragraGroupStats(QgsProcessingAlgorithm):
 		self.FEEDBACK = feedback
 		# get params
 		idragraFile = self.parameterAsFile(parameters, self.IDRAGRAFILE, context)
+		store = qgis.utils.plugins['IdragraTools'].simulationResultStore(idragraFile)
 
 		aggrLay = self.parameterAsVectorLayer(parameters, self.AGGRLAY, context)
 
 		merge = self.parameterAsBoolean(parameters, self.MERGE, context)
+		createMap = self.parameterAsBoolean(parameters, self.CREATEMAP, context)
 
 		aggrFld = self.parameterAsFields(parameters, self.AGGRFLD, context)[0]
 
@@ -206,36 +232,50 @@ class IdragraGroupStats(QgsProcessingAlgorithm):
 
 		aggrFunIdx = self.parameterAsEnum(parameters, self.AGGRFUN, context)
 		aggrFun = list(self.AGGRFUNCTIONS.keys())[aggrFunIdx]
+		temporalKeys = ('native', 'total', 'yearly', 'monthly', 'weekly', 'days')
+		temporalAggregation = temporalKeys[
+			self.parameterAsEnum(parameters, self.TEMPORALAGGR, context)]
+		temporalDays = self.parameterAsInt(parameters, self.TEMPORALDAYS, context)
+		zonalStatCodes = {
+			'_count': 0,
+			'_sum': 1,
+			'_mean': 2,
+			'_median': 3,
+			'_stdev': 4,
+			'_min': 5,
+			'_max': 6,
+			'_range': 7,
+			'_variance': 11,
+		}
+		# Count is retained because it is included in the output table alongside the selected statistic
+		requestedStatistics = sorted({0, zonalStatCodes[aggrFun]})
 
 		# TODO: explode over days in period
 
 		fldList = QgsFields()
 		fldList.append(QgsField('timestamp', QVariant.Date))
-		fldList.append(QgsField('wsid', QVariant.String))
-		fldList.append(QgsField('recval', QVariant.Double))
-		fldList.append(QgsField('count', QVariant.Double))
+		fldList.append(QgsField('group_value', QVariant.String))
+		fldList.append(QgsField('group_label', QVariant.String))
+		fldList.append(QgsField('group_area', QVariant.Double))
+		fldList.append(QgsField('stat_value', QVariant.Double))
+		fldList.append(QgsField('element_count', QVariant.Int))
 
 		# get output file
-		(sink, dest_id) = self.parameterAsSink(
+		(tableSink, tableDestId) = self.parameterAsSink(
 			parameters,
 			self.OUTPUTTABLE,
 			context,
 			fldList,
-			aggrLay.wkbType(),
-			aggrLay.sourceCrs()
+			QgsWkbTypes.NoGeometry,
+			QgsCoordinateReferenceSystem()
 		)
-
-		if merge:
-			dissolvedFile = QgsProcessingUtils.generateTempFilename('dissolved.gpkg')
-			# dissolve element by selected field
-			res = processing.run("native:dissolve", {'INPUT': aggrLay.source(),
-													'FIELD': [aggrFld],
-													 'OUTPUT': dissolvedFile},
-								 context=None,
-								 feedback=None,
-								 is_child_algorithm=True)
-		else:
-			dissolvedFile = aggrLay.source()
+		mapSink = None
+		mapDestId = None
+		if createMap:
+			mapWkbType = QgsWkbTypes.multiType(aggrLay.wkbType()) if merge else aggrLay.wkbType()
+			(mapSink, mapDestId) = self.parameterAsSink(
+				parameters, self.OUTPUTMAP, context, fldList,
+				mapWkbType, aggrLay.sourceCrs())
 
 		# loop in the idragra project file
 
@@ -278,70 +318,88 @@ class IdragraGroupStats(QgsProcessingAlgorithm):
 
 		# get the list of the output for the selected variable
 
-		fileFilter = '*'+varToUse[4:]+'.asc'
-		rootSimPath = os.path.dirname(idragraFile)
-		pathToImport = os.path.join(rootSimPath,outputPath)[:-1] # because ends with //
-		#print('pathToImport',pathToImport)
-		fileList = glob.glob(os.path.join(pathToImport, fileFilter))
+		periods = store.temporal_result_periods(
+			varToUse, temporalAggregation, temporalDays, feedback)
+		fileList = []
+		referencePath = store.discover(varToUse)[0][1]
+		artifacts = qgis.utils.plugins['IdragraTools'].simulationResultArtifacts()
+		for periodIndex, period in enumerate(periods):
+			path = period.get('path')
+			if path is None:
+				path = artifacts.write_raster_array(
+					referencePath, store.period_values(period),
+					'%s_custom_%04d' % (varToUse, periodIndex + 1))
+			fileList.append((period, path))
 		#print('fileList',fileList)
 		nOfFiles = len(fileList)
+		stepFeedback = QgsProcessingMultiStepFeedback(nOfFiles + 1, feedback)
+		stepFeedback.setCurrentStep(0)
+		if merge:
+			stepFeedback.pushInfo(self.tr('Collecting aggregation shapes by %s ...') % aggrFld)
+			groupedFile = QgsProcessingUtils.generateTempFilename('grouped.gpkg')
+			# Collect polygons into multipart features without the expensive
+			# boundary union performed by dissolve.
+			res = processing.run("native:collect", {'INPUT': aggrLay.source(),
+													'FIELD': [aggrFld],
+													 'OUTPUT': groupedFile},
+								 context=context,
+								 feedback=stepFeedback,
+								 is_child_algorithm=True)
+		else:
+			stepFeedback.pushInfo(self.tr('Using aggregation shapes without merging.'))
+			groupedFile = aggrLay.source()
+			stepFeedback.setProgress(100.0)
+
 		i = 0.
-		for f in fileList:
+		for period, f in fileList:
+			stepFeedback.setCurrentStep(int(i) + 1)
 			# parse file name
 			fname = os.path.basename(f)
 			# extract date time
-			parsedDate = None
-			if monthlyFlag:
-				# 2000_month1_caprise
-				try:
-					y = int(fname[0:4])
-					tokStart = fname.index('_month')+len('_month')
-					tokEnd = fname.index('_', tokStart)
-					s = int(fname[tokStart:tokEnd])
-					parsedDate = self.monthToDate(year=y, month = s)
-				except:
-					pass
-			else:
-				# 2000_step1_caprise.asc
-				if '_step' in fname:
-					#self.FEEDBACK.pushInfo(self.tr('last file %s') % fname)
-					y = int(fname[0:4])
-					tokStart = fname.index('_step')+len('_step')
-					tokEnd = fname.index('_',tokStart)
-					s = int(fname[tokStart:tokEnd])
-					# step to date
-					parsedDate = self.stepToDate(year=y,step = s,periodStart =startDate, periodDelta = deltaDate)
+			periodDate = period['timestamp']
+			parsedDate = QDate(periodDate.year, periodDate.month, periodDate.day)
 
-			self.FEEDBACK.pushInfo(self.tr('Processing %s --> %s'%(f,parsedDate)))
+			stepFeedback.pushInfo(self.tr('Processing raster %s --> %s'%(f,parsedDate)))
 			if parsedDate:
 				# apply zonal statistics
 				#'TEMPORARY_OUTPUT'
 				tempFile = QgsProcessingUtils.generateTempFilename('aggrOutput.gpkg')
-				res = processing.run("native:zonalstatisticsfb", {'INPUT': dissolvedFile,
-															'INPUT_RASTER': f,
-															'RASTER_BAND': 1, 'COLUMN_PREFIX': '_',
-															'STATISTICS': [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
-															'OUTPUT': tempFile},
-									   context=None,
-									   feedback=None,
-									   is_child_algorithm=True)
+				previousGeometryCheck = context.invalidGeometryCheck()
+				if merge:
+					# Touching polygons are valid individually but can form an invalid
+					# multipart geometry when collected without a boundary union. Zonal
+					# statistics can safely process the component polygons directly.
+					context.setInvalidGeometryCheck(QgsFeatureRequest.GeometryNoCheck)
+				try:
+					res = processing.run("native:zonalstatisticsfb", {'INPUT': groupedFile,
+														'INPUT_RASTER': f,
+														'RASTER_BAND': 1, 'COLUMN_PREFIX': '_',
+														'STATISTICS': requestedStatistics,
+														'OUTPUT': tempFile},
+										   context=context,
+										   feedback=stepFeedback,
+										   is_child_algorithm=True)
+				finally:
+					context.setInvalidGeometryCheck(previousGeometryCheck)
 
 				# append results
 				statLay = QgsVectorLayer(res['OUTPUT'],'temp','ogr')
 				for k in statLay.getFeatures():
-					feat = QgsFeature(fldList)
-					feat.setGeometry(k.geometry())
-					feat['wsid'] = k[aggrFld]
-					feat['recval'] = k[aggrFun]
-					feat['count'] = k['_count']
-					feat['timestamp'] = parsedDate
-
-					sink.addFeature(feat, QgsFeatureSink.FastInsert)
+					groupValue = str(k[aggrFld])
+					attributes = [parsedDate, groupValue, groupValue, k.geometry().area(),
+								  k[aggrFun], k['_count']]
+					tableFeat = QgsFeature(fldList)
+					tableFeat.setAttributes(attributes)
+					tableSink.addFeature(tableFeat, QgsFeatureSink.FastInsert)
+					if mapSink is not None:
+						mapFeat = QgsFeature(fldList)
+						mapFeat.setAttributes(attributes)
+						mapFeat.setGeometry(k.geometry())
+						mapSink.addFeature(mapFeat, QgsFeatureSink.FastInsert)
 
 			i+=1.
-			self.FEEDBACK.setProgress(100.0*i/nOfFiles)
 
-		return {'OUTPUT_TABLE':dest_id}
+		return {'OUTPUT_TABLE':tableDestId, 'OUTPUT_MAP':mapDestId}
 	# TODO: step is calculate from the first day of the year or the irrigation period? --> from the outputs dates
 	# TODO: check if it works correctly with leap year
 	def stepToDate(self, year, step, periodStart, periodDelta):

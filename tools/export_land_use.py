@@ -34,6 +34,13 @@ from .check_value import checkValue
 from .landuse_library import crop_filename
 from .write_pars_to_template import writeParsToTemplate
 
+# Align columns using whitespaces, each column as wide as its longest entry
+def formatCropTable(headers, rows):
+	rows = [[str(value) for value in row] for row in rows]
+	columns = [list(map(str, headers))] + rows
+	widths = [max(len(row[index]) for row in columns) for index in range(len(headers))]
+	return '\n'.join('  '.join(value.ljust(widths[index]) for index, value in enumerate(row)).rstrip() for row in columns)
+
 def checkCropPars(crop,feedback,tr):
 	messageList = []
 	# uses_map@exid %in% soil_uses@id
@@ -106,7 +113,8 @@ def exportLandUse(DBM,outPath, feedback = None,tr=None):
 		if not feedback._flag: return -1
 		# create crop params folder
 
-		table = ['GDD	Kcb LAI	Hc	Sr']
+		tableHeaders = ('GDD', 'Kcb', 'LAI', 'Hc', 'Sr', 'CN', 'fc', 'r_stress', 'Ky')
+		tableRows = []
 		# FIX: set to running values
 		cropDict = {'NAME': 'empty crop parameters file',
 					'SOWINGDATE_MIN': 1,
@@ -142,7 +150,7 @@ def exportLandUse(DBM,outPath, feedback = None,tr=None):
 					'CL_CN': 0,
 					'IRRIGATION': 0,
 					'ADV_OPTS':'',
-					'CROPTABLE': 'GDD Kcb LAI Hc Sr\n0 0 0 0 0\n0 0 0 0 0'
+					'CROPTABLE': 'GDD Kcb LAI Hc Sr CN fc r_stress Ky\n0 0 0 0 0 * * * *\n0 0 0 0 0 * * * *'
 					}
 		soiluse = DBM.getRecordAsDict(tableName='idr_crop_types', fieldsList='', filterFld='id', filterValue=cropId)
 		#print('in export_land_use, soiluse:',soiluse)
@@ -153,11 +161,13 @@ def exportLandUse(DBM,outPath, feedback = None,tr=None):
 
 			checkCropPars(soiluse, feedback, tr)
 
-			aZip = zip(soiluse['gdd'].rstrip('\r\n').split(' '),
-					   soiluse['kcb'].rstrip('\r\n').split(' '),
-					   soiluse['lai'].rstrip('\r\n').split(' '),
-					   soiluse['hc'].rstrip('\r\n').split(' '),
-					   soiluse['sr'].rstrip('\r\n').split(' '))
+			curve_fields = ('gdd', 'kcb', 'lai', 'hc', 'sr', 'cn', 'fc', 'r_stress', 'ky')
+			curve_length = len(str(soiluse['gdd']).split())
+			curves = []
+			for field in curve_fields:
+				value = soiluse.get(field)
+				curves.append(str(value).split() if value not in (None, '') else ['*'] * curve_length)
+			aZip = zip(*curves)
 
 			adv_opts = ''
 			if len(list(soiluse.keys()))>40: # for legacy db structure
@@ -166,9 +176,9 @@ def exportLandUse(DBM,outPath, feedback = None,tr=None):
 				adv_opts = '\n'.join(adv_opts)
 
 			for z in aZip:
-				table.append(' '.join(z))
+				tableRows.append(z)
 
-			table = '\n'.join(table)
+			table = formatCropTable(tableHeaders, tableRows)
 
 			cropDict['NAME'] = soiluse['name']
 			cropDict['SOWINGDATE_MIN'] = soiluse['sowingdate_min']

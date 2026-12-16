@@ -1,0 +1,94 @@
+name: Release plugin
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      PLUGIN_NAME: IdragraTools
+
+    steps:
+      - name: Check out the tagged source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate tag and metadata versions
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: |
+          set -euo pipefail
+          metadata_version="$(sed -n 's/^version=//p' metadata.txt | tr -d '\r')"
+          tag_version="${GITHUB_REF_NAME#v}"
+          if [[ "$metadata_version" != "$tag_version" ]]; then
+            echo "metadata.txt version ($metadata_version) does not match tag ($tag_version)" >&2
+            exit 1
+          fi
+
+      - name: Build GitHub and QGIS packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist qgis-package
+
+          git archive \
+            --format=zip \
+            --prefix="${PLUGIN_NAME}/" \
+            --output="dist/${PLUGIN_NAME}-${GITHUB_REF_NAME}-with-binaries.zip" \
+            HEAD
+
+          git archive \
+            --format=tar \
+            --prefix="${PLUGIN_NAME}/" \
+            HEAD | tar -x -C qgis-package
+          rm -rf "qgis-package/${PLUGIN_NAME}/bin"
+          (cd qgis-package && zip -qr "../dist/${PLUGIN_NAME}-${GITHUB_REF_NAME}-qgis.zip" "${PLUGIN_NAME}")
+
+          if unzip -l "dist/${PLUGIN_NAME}-${GITHUB_REF_NAME}-qgis.zip" | grep -Eq "${PLUGIN_NAME}/bin/|\\.exe$"; then
+            echo "The QGIS package contains a forbidden binary" >&2
+            exit 1
+          fi
+          unzip -p "dist/${PLUGIN_NAME}-${GITHUB_REF_NAME}-qgis.zip" "${PLUGIN_NAME}/metadata.txt" >/dev/null
+          unzip -p "dist/${PLUGIN_NAME}-${GITHUB_REF_NAME}-qgis.zip" "${PLUGIN_NAME}/README.md" >/dev/null
+          unzip -p "dist/${PLUGIN_NAME}-${GITHUB_REF_NAME}-qgis.zip" "${PLUGIN_NAME}/LICENSE" >/dev/null
+
+      - name: Publish GitHub release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            "dist/${PLUGIN_NAME}-${GITHUB_REF_NAME}-with-binaries.zip" \
+            --verify-tag \
+            --generate-notes
+
+      - name: Upload binary-free package to QGIS
+        if: github.ref_type == 'tag'
+        env:
+          QGIS_PLUGIN_TOKEN: ${{ secrets.QGIS_PLUGIN_TOKEN }}
+        shell: bash
+        run: |
+          if [[ -z "${QGIS_PLUGIN_TOKEN}" ]]; then
+            echo "QGIS_PLUGIN_TOKEN is not configured; skipping the QGIS upload."
+            exit 0
+          fi
+          curl --fail-with-body --show-error --silent \
+            -X POST \
+            -H "Authorization: Bearer ${QGIS_PLUGIN_TOKEN}" \
+            -F "package=@dist/${PLUGIN_NAME}-${GITHUB_REF_NAME}-qgis.zip" \
+            "https://plugins.qgis.org/plugins/${PLUGIN_NAME}/version/add/api/"
+
+      - name: Keep packages as workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: plugin-packages-${{ github.ref_name }}
+          path: dist/*.zip
