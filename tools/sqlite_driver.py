@@ -328,7 +328,11 @@ class SQLiteDriver(QObject):
 																lai text,
 																hc text,
 																sr text,
-																adv_opts text
+														adv_opts text,
+														cn text,
+														fc text,
+														r_stress text,
+														ky text
 																);
 					
 								DROP TABLE IF EXISTS  idr_irrmet_types;

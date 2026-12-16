@@ -7,6 +7,9 @@ import sqlite3
 from contextlib import closing
 from collections import Counter
 
+CROP_CURVE_FIELDS = ('gdd', 'kcb', 'lai', 'hc', 'sr', 'cn', 'fc', 'r_stress', 'ky')
+OPTIONAL_CROP_CURVE_FIELDS = CROP_CURVE_FIELDS[5:]
+
 
 def connect_database(path):
     if not os.path.isfile(path):
@@ -183,10 +186,17 @@ def read_crop_file(filename):
     table = parameters.pop('table', None)
     if table:
         table = {key.lower(): values for key, values in table.items()}
-        for field in ('gdd', 'kcb', 'lai', 'hc', 'sr'):
+        for field in CROP_CURVE_FIELDS[:5]:
             if field not in table or not table[field]:
                 raise ValueError('%s: missing crop curve %s.' % (os.path.basename(filename), field))
             parameters[field] = ' '.join(table[field])
+        row_count = len(table['gdd'])
+        for field in OPTIONAL_CROP_CURVE_FIELDS:
+            values = table.get(field)
+            if values and len(values) != row_count:
+                raise ValueError('%s: crop curve %s has the wrong number of points.' %
+                                 (os.path.basename(filename), field))
+            parameters[field] = ' '.join(values or ['*'] * row_count)
     if filename.lower().endswith('.tab'):
         crop_id, name = crop_identity(filename)
         parameters.pop('id', None)  # The model takes the ID from the filename, not file contents.
@@ -207,6 +217,11 @@ def import_crops(path, parameters_list):
     with closing(connect_database(path)) as connection:
         try:
             connection.execute('BEGIN IMMEDIATE')
+            existing_columns = {row[1].lower()
+                                for row in connection.execute('PRAGMA table_info(idr_crop_types)')}
+            for field in OPTIONAL_CROP_CURVE_FIELDS:
+                if field not in existing_columns:
+                    connection.execute('ALTER TABLE idr_crop_types ADD COLUMN "%s" text' % field)
             schema = {row[1].lower(): (row[1], row[2].lower())
                       for row in connection.execute('PRAGMA table_info(idr_crop_types)')}
             explicit_ids = [crop_id(record['id']) for record in parameters_list if record.get('id') is not None]
@@ -244,7 +259,7 @@ def import_crops(path, parameters_list):
                     if field not in parameters:
                         raise ValueError('%s: missing parameter %s.' % (name, field))
                     value = parameters[field]
-                    if field in ('gdd', 'kcb', 'lai', 'hc', 'sr'):
+                    if field in CROP_CURVE_FIELDS:
                         tokens = str(value).split()
                         if not tokens:
                             raise ValueError('%s: empty crop curve %s.' % (name, field))
@@ -258,7 +273,7 @@ def import_crops(path, parameters_list):
                         value = int(value) if 'int' in datatype else value
                     values[column] = value
                 values['name'] = name
-                lengths = [len(str(parameters[field]).split()) for field in ('gdd', 'kcb', 'lai', 'hc', 'sr')]
+                lengths = [len(str(parameters[field]).split()) for field in CROP_CURVE_FIELDS]
                 if len(set(lengths)) != 1:
                     raise ValueError('%s: crop curves must have the same number of points.' % name)
                 unknown = ['%s = %s' % (key, value) for key, value in parameters.items()
