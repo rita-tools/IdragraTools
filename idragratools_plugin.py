@@ -749,9 +749,13 @@ class IdrAgraTools():
 
     def setIdragraExecutable(self):
         settings = QSettings('UNIMI-DISAA', 'IdrAgraTools')
+        configuredExecutable = settings.value('idragraPath', '') or ''
         bundledExecutable = select_model_executable(self.plugin_dir)
+        binFolder = os.path.join(self.plugin_dir, 'bin')
         startFolder = (os.path.dirname(bundledExecutable) if bundledExecutable
-                       else os.path.join(self.plugin_dir, 'bin'))
+                       else binFolder if os.path.isdir(binFolder)
+                       else os.path.dirname(configuredExecutable) if configuredExecutable
+                       else os.path.expanduser('~'))
         filename, _ = QFileDialog.getOpenFileName(
             self.iface.mainWindow(), self.tr('Select IdrAgra 3.x executable'),
             startFolder,
