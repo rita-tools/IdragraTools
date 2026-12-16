@@ -36,6 +36,7 @@ import shutil
 import sys
 import inspect
 import glob
+from ast import literal_eval
 from datetime import datetime, timedelta
 import numpy as np
 from qgis.PyQt.QtXml import QDomDocument
@@ -935,7 +936,7 @@ class IdrAgraTools():
         # see https://gis.stackexchange.com/questions/357344/trying-to-repair-layer-paths-on-opening-of-a-qgis-project-from-geopackage
         def path_processor(path):
             # Replacing GPKG datasources if project is stored in GPKG
-            simDict = eval(proj.readEntry('IdrAgraTools', 'simsettings')[0])
+            simDict = literal_eval(proj.readEntry('IdrAgraTools', 'simsettings')[0])
             oldPath = simDict['DBFILE']
             oldFileName = os.path.basename(oldPath)
             if dbpath:
@@ -959,7 +960,7 @@ class IdrAgraTools():
             self._openingDB = False
 
         # load parameters without removing defaults if exist
-        tempSimDic = eval(proj.readEntry('IdrAgraTools', 'simsettings')[0])
+        tempSimDic = literal_eval(proj.readEntry('IdrAgraTools', 'simsettings')[0])
         for k,v in tempSimDic.items():
             self.SIMDIC[k]=v
         for rasterKey in ('WATERTABLEMAP', 'ELEVMAP', 'LANDUSEMAP', 'IRRMETHMAP'):
@@ -3557,7 +3558,7 @@ class IdrAgraTools():
         dbpath = ''
         try:
             #dbpath = proj.readEntry('IdrAgraTools', 'dbname')[0]
-            tempDic = eval(proj.readEntry('IdrAgraTools', 'simsettings')[0])
+            tempDic = literal_eval(proj.readEntry('IdrAgraTools', 'simsettings')[0])
             usedKeys = list(self.SIMDIC.keys())
             for k,v in tempDic.items():
                 if k in usedKeys: # to prevent bugs

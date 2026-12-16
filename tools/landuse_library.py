@@ -263,8 +263,8 @@ def import_crops(path, parameters_list):
                         tokens = str(value).split()
                         if not tokens:
                             raise ValueError('%s: empty crop curve %s.' % (name, field))
-                        for token in tokens:
-                            if token != '*' and not math.isfinite(float(token)):
+                        for curve_value in tokens:
+                            if curve_value != '*' and not math.isfinite(float(curve_value)):
                                 raise ValueError('%s: invalid crop curve %s.' % (name, field))
                     elif 'int' in datatype or 'double' in datatype or 'real' in datatype:
                         value = float(value)
