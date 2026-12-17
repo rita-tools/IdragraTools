@@ -946,10 +946,13 @@ class IdrAgraTools():
             oldFileName = os.path.basename(oldPath)
             if dbpath:
                 fileName = os.path.basename(dbpath)
-                if re.search(oldFileName, path, flags=re.IGNORECASE):
-                    if not re.search(fileName, path, flags=re.IGNORECASE):
+                #%PS%: safe even when renaming the .gpkg from an original name containing weird characters (e.g. "(", "+""...)
+                oldFilePattern = re.compile(re.escape(oldFileName), re.IGNORECASE)
+                newFilePattern = re.compile(re.escape(fileName), re.IGNORECASE)
+                if oldFilePattern.search(path):
+                    if not newFilePattern.search(path):
                         QgsMessageLog.logMessage('Replace Layer Source: %s' % path, 'GPKG', Qgis.Info)
-                        path = re.sub(oldFileName, fileName, path, flags=re.IGNORECASE)
+                        path = oldFilePattern.sub(lambda _match: fileName, path)
                         QgsMessageLog.logMessage('with: %s' % path, 'GPKG', Qgis.Info)
 
             return path
