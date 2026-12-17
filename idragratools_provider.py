@@ -34,7 +34,6 @@ from qgis.PyQt.QtGui import QIcon
 from .algs.idragra_create_elev_to_field import IdragraCreateElevToField
 from .algs.idragra_clean_overlap import IdragraCleanOverlap
 from .algs.idragra_multi_join import IdragraMultiJoin
-from .algs.idragra_export_control_points_vector import IdragraExportControlPointsVector
 from .algs.idragra_create_raster_to_field import IdragraCreateRasterToField
 from .algs.idragra_create_field_table import IdragraCreateFieldTable
 from .algs.idragra_report_overview import IdragraReportOverview
@@ -43,7 +42,6 @@ from .algs.idragra_raster_quality import IdragraRasterQuality
 from .algs.idragra_annual_stats import IdragraAnnualStats
 from .algs.idragra_import_crop_par import IdragraImportCropPar
 from .algs.idragra_bulk_import_timeserie import IdragraBulkImportTimeserie
-from .algs.idragra_export_control_points_grid import IdragraExportControlPointsGrid
 from .algs.idragra_calc_waterdepth import IdragraCalcWaterDepth
 from .algs.idragra_rasterize_time_map import IdragraRasterizeTimeMap
 from .algs.idragra_rasterize_map import IdragraRasterizeMap
@@ -93,7 +91,6 @@ class IdrAgraToolsProvider(QgsProcessingProvider):
 						IdragraRasterizeMap(),
 						IdragraRasterizeTimeMap(),
 						IdragraCalcWaterDepth(),
-						IdragraExportControlPointsGrid(),
 						IdragraBulkImportTimeserie(),
 						IdragraImportCropPar(),
 						IdragraAnnualStats(),
@@ -102,7 +99,6 @@ class IdrAgraToolsProvider(QgsProcessingProvider):
 						IdragraReportOverview(),
 						IdragraCreateFieldTable(),
 						IdragraCreateRasterToField(),
-						IdragraExportControlPointsVector(),
 						IdragraMultiJoin(),
 						IdragraCleanOverlap(),
 						IdragraCreateElevToField()

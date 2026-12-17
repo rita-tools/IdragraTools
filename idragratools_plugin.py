@@ -565,7 +565,7 @@ class IdrAgraTools():
         self._addmenuitem(self.simulationMenu, 'Step4', self.tr('Export spatial data'),
                           lambda: self.runAsThread(self.exportSpatialData, self.updatePars), False)
         self._addmenuitem(self.simulationMenu, 'Step5', self.tr('Export control points'),
-                          lambda: self.runAsThread(exportControlPoints, None, self.DBM, self.SIMDIC, tr=self.tr), False)
+                          lambda: self.runAsThread(exportControlPoints, None, self.DBM, self.SIMDIC), False)
         self._addmenuitem(self.simulationMenu, 'Step6', self.tr('Export irrigation methods'),
                           lambda: self.runAsThread(self.exportIrrigationMethods), False)
         self._addmenuitem(self.simulationMenu, 'Step7', self.tr('Export water sources data'),
@@ -2147,7 +2147,7 @@ class IdrAgraTools():
         self.exportSpatialData(progress)
         self.updatePars()
         progress.setText('')
-        exportControlPoints(self.DBM, self.SIMDIC, progress, self.tr)
+        exportControlPoints(self.DBM, self.SIMDIC, progress)
         if self.SIMDIC['MODE'] not in [0, '0']: #%PS%: irrigation method is not necessary in mode 0 since IdrAgra 2.3.1
             progress.setText('')
             self.exportIrrigationMethods(progress)
