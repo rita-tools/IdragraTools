@@ -6,3 +6,4 @@
 .codex_tmp/
 *.zip
 *.ps1
+tests/

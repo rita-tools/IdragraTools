@@ -37,6 +37,7 @@ import pandas as pd
 from qgis.core import QgsFeatureRequest
 from qgis.core import Qgis, QgsVectorLayer, QgsField, QgsVectorFileWriter, QgsCoordinateTransformContext
 from qgis.PyQt.QtCore import QVariant, QObject, QMetaType
+from .sql_utils import quote_identifier, quote_identifier_list, quote_order_by
 
 def adapt_array(arr):
 	"""
@@ -931,15 +932,10 @@ class SQLiteDriver(QObject):
 	def setDefault(self,defaultName,defaultValue, verbose= True):
 		defaultTables = ['defaultprojectmetadata','defaultsimulationparameters','defaultconstants','defaulthydraulicparameters','defaulthydrologicalparameters','defaultdbstructure']
 		for defaultTable in defaultTables:
-			# search params
-			# cursor.execute('INSERT INTO foo VALUES (?, ?)', ("It's okay", "No escaping necessary")
-			#sql = "UPDATE %s SET value = '%s' WHERE id = '%s';"%(defaultTable,defaultValue,defaultName)
-			sql = "UPDATE %s SET value = ? WHERE id = '%s';"%(defaultTable,defaultName)
+			sql = 'UPDATE %s SET value = ? WHERE id = ?;' % quote_identifier(defaultTable)  # nosec B608
 			try:
-				#print 'Running: %s' %(sql)
 				self.startConnection()
-				#res = self.cur.execute(sql)
-				res = self.cur.execute(sql,(defaultValue,))
+				res = self.cur.execute(sql, (defaultValue, defaultName))
 				self.conn.commit()
 			except Exception as e:
 				if verbose: self.progress.setInfo('SQL error %s at %s' %(str(e),sql),True)
@@ -953,8 +949,8 @@ class SQLiteDriver(QObject):
 			# search params
 			try:
 				self.startConnection()
-				sql = "SELECT value FROM %s WHERE id = '%s';"%(defaultTable,defaultName)
-				res = self.cur.execute(sql)
+				sql = 'SELECT value FROM %s WHERE id = ?;' % quote_identifier(defaultTable)  # nosec B608
+				res = self.cur.execute(sql, (defaultName,))
 				data = self.cur.fetchall()
 				for d in data:
 					defaultValues.append(d[0])
@@ -974,8 +970,8 @@ class SQLiteDriver(QObject):
 			# search params
 			try:
 				self.startConnection()
-				sql = "SELECT * FROM %s WHERE id = '%s';"%(defaultTable,defaultName)
-				res = self.cur.execute(sql)
+				sql = 'SELECT * FROM %s WHERE id = ?;' % quote_identifier(defaultTable)  # nosec B608
+				res = self.cur.execute(sql, (defaultName,))
 				data = self.cur.fetchall()
 				for d in data:
 					defaultValues.append(d)
@@ -999,7 +995,8 @@ class SQLiteDriver(QObject):
 		data = None
 		try:
 			self.startConnection()
-			sql = "SELECT max(%s) as maxvalue FROM %s;" % (fieldName, tableName)
+			sql = 'SELECT max(%s) as maxvalue FROM %s;' % (
+				quote_identifier(fieldName), quote_identifier(tableName))  # nosec B608
 			res = self.cur.execute(sql)
 			data = self.cur.fetchall()
 			if len(data)>0:
@@ -1014,24 +1011,23 @@ class SQLiteDriver(QObject):
 
 	def getRecordAsDict(self,tableName,fieldsList,filterFld='', filterValue = None,orderBy = ''):
 		data = {}
-		if isinstance(fieldsList, list):
-			fieldsList = ','.join(fieldsList)
-
-		if fieldsList == '': fieldsList = '*'
+		fieldSQL = quote_identifier_list(fieldsList)
+		tableSQL = quote_identifier(tableName)
+		params = ()
+		if filterFld == '':
+			sql = 'SELECT %s FROM %s' % (fieldSQL, tableSQL)  # nosec B608
+		else:
+			sql = 'SELECT %s FROM %s WHERE %s = ?' % (
+				fieldSQL, tableSQL, quote_identifier(filterFld))  # nosec B608
+			params = (filterValue,)
+		if orderBy:
+			sql += ' ORDER BY ' + quote_order_by(orderBy)
+		sql += ';'
 
 		try:
 			self.startConnection()
-			if filterFld == '':
-				sql = "SELECT %s FROM %s" % (fieldsList, tableName)
-			else:
-				sql = "SELECT %s FROM %s WHERE %s = '%s'" % (fieldsList, tableName, filterFld, filterValue)
-			if orderBy != '': sql += ' ORDER BY ' + orderBy
-			sql += ';'  # close query
-			# TODO: check the use of apex in sql formula. It seems to not have effect on type of value filtered
-			# print('sql',sql)
-			df = pd.read_sql_query(sql, self.conn)
+			df = pd.read_sql_query(sql, self.conn, params=params)
 			data = df.to_dict(orient='records')
-		# data = self.cur.fetchone()
 
 		except Exception as e:
 			self.progress.setInfo('SQL error %s at %s' % (str(e), sql), True)
@@ -1042,20 +1038,22 @@ class SQLiteDriver(QObject):
 
 	def getRecord(self,tableName,fieldsList,filterFld='', filterValue = None,orderBy = ''):
 		data = []
-		if isinstance(fieldsList,list):
-			fieldsList = ','.join(fieldsList)
-			
-		if fieldsList == '': fieldsList='*'
+		fieldSQL = quote_identifier_list(fieldsList)
+		tableSQL = quote_identifier(tableName)
+		params = ()
+		if filterFld == '':
+			sql = 'SELECT %s FROM %s' % (fieldSQL, tableSQL)  # nosec B608
+		else:
+			sql = 'SELECT %s FROM %s WHERE %s = ?' % (
+				fieldSQL, tableSQL, quote_identifier(filterFld))  # nosec B608
+			params = (filterValue,)
+		if orderBy:
+			sql += ' ORDER BY ' + quote_order_by(orderBy)
+		sql += ';'
 		
 		try:
 			self.startConnection()
-			if filterFld =='': sql = "SELECT %s FROM %s"%(fieldsList,tableName)
-			else: sql = "SELECT %s FROM %s WHERE %s = '%s'"%(fieldsList,tableName,filterFld,filterValue)
-			if orderBy != '': sql += ' ORDER BY '+orderBy
-			sql+=';' # close query
-			# TODO: check the use of apex in sql formula. It seems to not have effect on type of value filtered
-			#print('sql',sql)
-			res = self.cur.execute(sql)
+			res = self.cur.execute(sql, params)
 			data = self.cur.fetchall()
 			#data = self.cur.fetchone()
 			
@@ -1067,9 +1065,9 @@ class SQLiteDriver(QObject):
 		return data
 		
 	def createArrayTable(self,tableName='results'):
+		sql = 'CREATE TABLE %s (OBJ_ID TEXT UNIQUE, VALARRAY ARRAY)' % quote_identifier(tableName)  # nosec B608
 		try:
 			self.startConnection()
-			sql = 'CREATE TABLE "%s" (%s)' %(tableName,'OBJ_ID TEXT UNIQUE, VALARRAY ARRAY')
 			self.cur.execute(sql)
 			self.conn.commit() #!!!!!
 		except Exception as e:
@@ -1078,11 +1076,12 @@ class SQLiteDriver(QObject):
 			self.stopConnection()
 		
 	def setArray(self,varName,nArray,tableName='results'):
+		tableSQL = quote_identifier(tableName)
 		try:
 			self.startConnection()
-			sql = 'CREATE TABLE "%s" (%s)' %(tableName,'OBJ_ID TEXT UNIQUE, VALARRAY ARRAY')
+			sql = 'CREATE TABLE %s (OBJ_ID TEXT UNIQUE, VALARRAY ARRAY)' % tableSQL  # nosec B608
 			self.cur.execute(sql)
-			sql = 'INSERT INTO %s (OBJ_ID, VALARRAY) VALUES (?, ?)'%(tableName)
+			sql = 'INSERT INTO %s (OBJ_ID, VALARRAY) VALUES (?, ?)' % tableSQL  # nosec B608
 			self.cur.execute(sql, (varName, nArray,))
 			self.conn.commit() #!!!!!
 		except Exception as e:
@@ -1091,11 +1090,12 @@ class SQLiteDriver(QObject):
 			self.stopConnection()
 			
 	def setArrayName(self,oldVarName, newVarName, tableName):
+		tableSQL = quote_identifier(tableName)
 		try:
 			self.startConnection()
 			# check if value already exists
-			sql = "SELECT * FROM %s WHERE %s ='%s'" %(tableName,'OBJ_ID',newVarName)
-			res = self.cur.execute(sql)
+			sql = 'SELECT * FROM %s WHERE OBJ_ID = ?' % tableSQL  # nosec B608
+			res = self.cur.execute(sql, (newVarName,))
 			data = self.cur.fetchall()
 			defaultValues = []
 			for d in data:
@@ -1103,8 +1103,8 @@ class SQLiteDriver(QObject):
 			
 			if len(defaultValues) ==0:
 				# if not, update old value
-				sql = "UPDATE %s SET OBJ_ID = '%s' WHERE OBJ_ID ='%s'"%(tableName,newVarName,oldVarName)
-				self.cur.execute(sql)
+				sql = 'UPDATE %s SET OBJ_ID = ? WHERE OBJ_ID = ?' % tableSQL  # nosec B608
+				self.cur.execute(sql, (newVarName, oldVarName))
 				self.conn.commit() #!!!!!
 		except Exception as e:
 			self.progress.setInfo('SQL error %s at %s' %(str(e),sql),True)
@@ -1116,10 +1116,10 @@ class SQLiteDriver(QObject):
 			
 	def getArray(self,varName,tableName='results'):
 		data = None
+		sql = 'SELECT VALARRAY FROM %s WHERE OBJ_ID = ?;' % quote_identifier(tableName)  # nosec B608
 		try:
 			self.startConnection()
-			sql = "SELECT VALARRAY FROM %s WHERE OBJ_ID = '%s';" %(tableName,varName)
-			self.cur.execute(sql)
+			self.cur.execute(sql, (varName,))
 			data = self.cur.fetchone()[0]
 		except Exception as e:
 			self.progress.setInfo('SQL error %s at %s' %(str(e),sql),True)
@@ -1130,9 +1130,10 @@ class SQLiteDriver(QObject):
 		
 	def getColumnValues(self,fieldName,tableName):
 		defaultValues = []
+		sql = 'SELECT %s FROM %s;' % (
+			quote_identifier(fieldName), quote_identifier(tableName))  # nosec B608
 		try:
 			self.startConnection()
-			sql = "SELECT %s FROM %s;" %(fieldName,tableName)
 			self.cur.execute(sql)
 			data = self.cur.fetchall()
 			for d in data:
@@ -1146,7 +1147,8 @@ class SQLiteDriver(QObject):
 		return defaultValues
 		
 	def replaceAllColumnValues(self,tableName,colName,tupleList):
-		sql = ''
+		sql = 'UPDATE %s SET %s = ? WHERE ogc_fid = ?' % (
+			quote_identifier(tableName), quote_identifier(colName))  # nosec B608
 		#~ try:
 			#~ self.startConnection()
 			#~ sql = 'ALTER TABLE %s ADD COLUMN %s REAL default null;'%(tableName, colName)
@@ -1158,7 +1160,6 @@ class SQLiteDriver(QObject):
 		
 		try:
 			self.startConnection()
-			sql = 'UPDATE %s SET %s= ? WHERE ogc_fid=?'%(tableName,colName)
 			self.cur.executemany(sql, tupleList)
 			self.conn.commit() #!!!!!
 		except Exception as e:
@@ -1168,9 +1169,10 @@ class SQLiteDriver(QObject):
 			
 	def getMaxValue(self,tableName,colName):
 		maxValue = None
+		sql = 'SELECT MAX(%s) FROM %s' % (
+			quote_identifier(colName), quote_identifier(tableName))  # nosec B608
 		try:
 			self.startConnection()
-			sql = 'SELECT MAX(%s) FROM %s'%(colName,tableName)
 			self.cur.execute(sql)
 			data = self.cur.fetchall()
 			for d in data:
@@ -1202,7 +1204,9 @@ class SQLiteDriver(QObject):
 		
 	def getUniqueValues(self,fieldName, tableName):
 		res = []
-		sql = 'SELECT DISTINCT %s FROM %s ORDER BY %s ASC'%(fieldName,tableName,fieldName)
+		fieldSQL = quote_identifier(fieldName)
+		sql = 'SELECT DISTINCT %s FROM %s ORDER BY %s ASC' % (
+			fieldSQL, quote_identifier(tableName), fieldSQL)  # nosec B608
 	
 		try:
 			self.startConnection()
@@ -1541,11 +1545,11 @@ class SQLiteDriver(QObject):
 		
 		
 	def getTimeSeries(self,tableName, wsId):
-		sql = 'select timestamp,recval from %s where wsid = %s order by timestamp'%(tableName, wsId)
+		sql = 'SELECT timestamp, recval FROM %s WHERE wsid = ? ORDER BY timestamp' % quote_identifier(tableName)  # nosec B608
 		data = []
 		try:
 			self.startConnection()
-			self.cur.execute(sql)
+			self.cur.execute(sql, (wsId,))
 			data = self.cur.fetchall()
 		except Exception as e:
 			self.progress.setInfo('SQL error %s at %s' %(str(e),sql),True)
