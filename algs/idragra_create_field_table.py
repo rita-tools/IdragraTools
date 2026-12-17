@@ -317,27 +317,35 @@ class IdragraCreateFieldTable(QgsProcessingAlgorithm):
 			y_c = c_geom.asPoint().y()
 
 			# get id from other maps (maximum covered area)
-			lu_id, lu_gidx = self.selectByLocation(inputLayer=lu_lay, refGeom=c_geom, inputFld=lu_col)
-			if not lu_id: lu_id = -9999
+			lu_id, lu_gidx = self.selectByLocation(inputLayer=lu_lay, refGeom=c_geom, inputFld=lu_col,
+													 filter_string=' "date" is NULL ')
+			base_lu_id = lu_id
 
-			lu_id_list = [lu_id]
+			lu_id_list = []
 			for yr in year_seq:
 				lu_id_year, lu_gidx_year = self.selectByLocation(inputLayer=lu_lay, refGeom=c_geom, inputFld=lu_col,
 																 filter_string=' year("date")=%s '%yr)
 				if not lu_id_year: lu_id_year = lu_id
+				if not lu_id_year: lu_id_year = -9999
 				lu_id_list.append(lu_id_year)
+				lu_id = lu_id_year
+			lu_id_list.insert(0, base_lu_id or (lu_id_list[0] if lu_id_list else -9999))
 
 			soil_id, soil_gidx = self.selectByLocation(inputLayer=soil_lay, refGeom=c_geom, inputFld=soil_col)
 
-			irrmeth_id, irrmeth_gidx = self.selectByLocation(inputLayer=irrmeth_lay, refGeom=c_geom, inputFld=irrmeth_col)
-			if not irrmeth_id: irrmeth_id = -9999
+			irrmeth_id, irrmeth_gidx = self.selectByLocation(inputLayer=irrmeth_lay, refGeom=c_geom, inputFld=irrmeth_col,
+															 filter_string=' "date" is NULL ')
+			base_irrmeth_id = irrmeth_id
 
-			irrmeth_list = [irrmeth_id]
+			irrmeth_list = []
 			for yr in year_seq:
 				irrmeth_id_year, irrmeth_gidx_year = self.selectByLocation(inputLayer=irrmeth_lay, refGeom=c_geom, inputFld=irrmeth_col,
 															 filter_string=' year("date")=%s '%yr)
 				if not irrmeth_id_year: irrmeth_id_year = irrmeth_id
+				if not irrmeth_id_year: irrmeth_id_year = -9999
 				irrmeth_list.append(irrmeth_id_year)
+				irrmeth_id = irrmeth_id_year
+			irrmeth_list.insert(0, base_irrmeth_id or (irrmeth_list[0] if irrmeth_list else -9999))
 
 			irrunit_id, irrunit_gidx = self.selectByLocation(inputLayer=irrunit_lay, refGeom=c_geom, inputFld=irrunit_col)
 

@@ -38,6 +38,7 @@ from qgis.core import (QgsProcessing,
 						QgsProcessingParameterVectorLayer,
 						QgsProcessingParameterFile,
 						QgsProcessingParameterString,
+						QgsProcessingParameterBoolean,
 						QgsProcessingParameterNumber,
 						QgsProcessingParameterField,
 						QgsProcessingParameterExtent,
@@ -77,6 +78,7 @@ class IdragraRasterizeTimeMap(QgsProcessingAlgorithm):
 	YEARLIST = 'YEAR_LIST'
 	DESTFOLDER = 'DEST_FOLDER'
 	INITVALUE = 'INIT_VALUE'
+	GENERATEMISSING = 'GENERATE_MISSING'
 
 	FEEDBACK: QgsProcessingFeedback
 
@@ -176,6 +178,9 @@ class IdragraRasterizeTimeMap(QgsProcessingAlgorithm):
 
 		self.addParameter(QgsProcessingParameterString(self.YEARLIST, self.tr('Year list'),'', False, True))
 
+		self.addParameter(QgsProcessingParameterBoolean(
+			self.GENERATEMISSING, self.tr('Generate maps for missing years'), defaultValue=True))
+
 		self.addParameter(QgsProcessingParameterFile(self.DESTFOLDER, self.tr('Output folder'),
 													 QgsProcessingParameterFile.Behavior.Folder))
 
@@ -201,6 +206,7 @@ class IdragraRasterizeTimeMap(QgsProcessingAlgorithm):
 
 		yearList = self.parameterAsString(parameters, self.YEARLIST, context)
 		yearList = yearList.split(' ')
+		generateMissing = self.parameterAsBool(parameters, self.GENERATEMISSING, context)
 
 		destFolder = self.parameterAsFile(parameters, self.DESTFOLDER, context)
 
@@ -218,6 +224,7 @@ class IdragraRasterizeTimeMap(QgsProcessingAlgorithm):
 		# loop in yearList and make a selection of elements
 		res = []
 		yearList.sort()
+		firstYear = next((year for year in yearList if year), None)
 		algResults = None
 		lastDestFile = None
 
@@ -245,6 +252,10 @@ class IdragraRasterizeTimeMap(QgsProcessingAlgorithm):
 
 			if firstFeature is None:
 				if y != '' and lastDestFile and os.path.isfile(lastDestFile):
+					if not generateMissing and y != firstYear:
+						feedback.pushInfo(self.tr(
+							'No map supplied for year %s; IdrAgra will reuse the previous map.' % y))
+						continue
 					self.FEEDBACK.reportError(self.tr('Unable to find valid data for year %s, using the previous map ...')%y,False)
 					shutil.copyfile(lastDestFile, destFile)
 					res.append(destFile)

@@ -212,13 +212,13 @@ class Exporter(QObject):
 		# TODO: check if time is always necessary
 		landuseMap = DBM.DBName + '|layername=idr_usemap'
 		defaultValue = -9999
-		if self.simdic['DEFAULT_LU']: defaultValue = self.simdic['DEFAULT_LU']
 		processing.run("idragratools:IdragraRasterizeTimeMap",
 					   {'VECTOR_LAY': landuseMap, 'DATA_FLD': 'extid',
 						'TIME_FLD': 'date', 'NAME_FORMAT': 'soiluse',
 						'RASTER_EXT': extent,
 						'CELL_DIM': cellSize,
 						'INIT_VALUE':defaultValue,
+						'GENERATE_MISSING': False,
 						'YEAR_LIST': ' '.join(yearList),'DEST_FOLDER': outPath},
 									context=None, feedback=self.feedback, is_child_algorithm=False)
 
@@ -228,7 +228,6 @@ class Exporter(QObject):
 		irrMethodsMap = DBM.DBName + '|layername=idr_irrmap'
 
 		defaultValue = -9999
-		if self.simdic['DEFAULT_IM']: defaultValue = self.simdic['DEFAULT_IM']
 
 		processing.run("idragratools:IdragraRasterizeTimeMap",
 					   {'VECTOR_LAY': irrMethodsMap, 'DATA_FLD': 'extid',
@@ -246,10 +245,6 @@ class Exporter(QObject):
 		# get irrigation efficiency for default method
 		parTable = QgsVectorLayer(irrMethodsPars,'irrmethods')
 		defaultValue = -9999
-		if self.simdic['DEFAULT_IM']:
-			req = QgsFeatureRequest().setFilterExpression('"id" = %s'%(self.simdic['DEFAULT_IM']))
-			for feat in parTable.getFeatures(req):
-				defaultValue = feat['irr_eff']
 
 
 		algresult = processing.run("qgis:joinattributestable",

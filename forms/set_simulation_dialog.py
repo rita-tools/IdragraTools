@@ -72,7 +72,7 @@ class SetSimulationDialog(QMainWindow):
 	VARLIST = {}
 	FUNLIST = {}
 	
-	def __init__(self, parent=None, yearList=[], modeList=[], simSettings={}, defLuDict={}, defImDict={}, weatherDataGaps={}):
+	def __init__(self, parent=None, yearList=[], modeList=[], simSettings={}, weatherDataGaps={}):
 		QMainWindow.__init__(self, parent.mainWindow())
 		# Set up the user interface from Designer.
 		uiFilePath = os.path.abspath(os.path.join(os.path.dirname(__file__), 'set_simulation_dialog.ui'))
@@ -86,8 +86,6 @@ class SetSimulationDialog(QMainWindow):
 		self.yearList = yearList
 		self.weatherDataGaps = weatherDataGaps
 		self.plainTextEdit.setEnabled(True)
-		self.defLuDict = defLuDict
-		self.defImDict = defImDict
 
 		# init irrigation page
 		self.IRRSTART_LB = QLabel(self.tr('Irrigation season starts at'), self)
@@ -131,15 +129,6 @@ class SetSimulationDialog(QMainWindow):
 		if simSettings['MODE'] in range(0, len(modeList)):
 			self.MODE_CB.setCurrentText(modeList[simSettings['MODE']])
 			self.MODE_CB.currentIndexChanged.emit(simSettings['MODE'])
-
-		self.DEF_LU_CB.addItems(list(self.defLuDict.values()))
-		#print('self.defLuDict.keys:',list(self.defLuDict.keys()),'selected:',simSettings['DEFAULT_LU'])
-		if simSettings['DEFAULT_LU'] in list(self.defLuDict.keys()):
-			self.DEF_LU_CB.setCurrentText(self.defLuDict[simSettings['DEFAULT_LU']])
-
-		self.DEF_IM_CB.addItems(list(self.defImDict.values()))
-		if simSettings['DEFAULT_IM'] in list(self.defImDict.keys()):
-			self.DEF_IM_CB.setCurrentText(self.defImDict[simSettings['DEFAULT_IM']])
 
 		# sowing window
 		self.RANDWIND_SB.setValue(simSettings['RANDWIND'])
@@ -542,11 +531,7 @@ class SetSimulationDialog(QMainWindow):
 		outEndDate = self.ENDDATE_TE.value()
 		outStep = self.STEPDATE_SB.value()
 
-		defLU = list(self.defLuDict.keys())[self.DEF_LU_CB.currentIndex()]
-		defIM = list(self.defImDict.keys())[self.DEF_IM_CB.currentIndex()]
-
 		return {'outfolder':outfolder,'simMode':simMode,'randWind':randWind,
-				'defLU': defLU, 'defIM':defIM,
 				'useyearlymaps':useYearlyMaps, 'from':fromYear, 'to':toYear,
 				'vectorMode':vector_mode,'extent':dtmExtent, 'crs':crs, 'cellsize':cellsize,
 				'zevalay':zevalay,'ztranslay':ztranslay,'ksatII':ksatII,

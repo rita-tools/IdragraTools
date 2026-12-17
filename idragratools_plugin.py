@@ -400,8 +400,6 @@ class IdrAgraTools():
                         'MINSLOPE':0.1,
                         'MAXSLOPE':1000,
                         'SOURCE_DB':'',
-                        'DEFAULT_LU':0,
-                        'DEFAULT_IM':0,
                         'VECTOR_MODE':0
                        }
 
@@ -1703,9 +1701,6 @@ class IdrAgraTools():
             sources = [QgsProject.instance().readPath(source)
                        for source in self.SIMDIC['IRRMETHMAP'].values() if source]
             identifiers.update(raster_class_ids(sources, allow_zero=True))
-            default = self.SIMDIC.get('DEFAULT_IM')
-            if default not in (None, '', 0, '0'):
-                identifiers.add(crop_id(default))
             return identifiers - {0}
 
         required_ids = requiredIds()
@@ -2235,16 +2230,6 @@ class IdrAgraTools():
 
         weatherDataGaps = self.DBM.getWeatherDataGaps(list(range(startDate, endDate + 1)))
 
-        # get dictionary of landuses
-        luDict = {0:self.tr('Not selected')}
-        luDict.update(self.DBM.getDictFromTable('idr_soiluses','id','name'))
-        #luDict[0] = self.tr('Not selected')
-
-        # get dictionary of irrigation methods
-        imDict = {0:self.tr('Not selected')}
-        imDict.update(self.DBM.getDictFromTable('idr_irrmet_types', 'id', 'name'))
-        #imDict[0] = self.tr('Not selected')
-
         # show dialog to choose folder and set simulation parameters
         from .forms.set_simulation_dialog import SetSimulationDialog
 
@@ -2258,7 +2243,7 @@ class IdrAgraTools():
             return
 
         dlg = SetSimulationDialog(self.iface, yearList, list(self.SIMMODE.values()),
-                                  self.SIMDIC, luDict, imDict, weatherDataGaps)
+                                  self.SIMDIC, weatherDataGaps)
         result = 1
         #result = dlg.exec()
         # See if OK was pressed
@@ -2297,10 +2282,6 @@ class IdrAgraTools():
             self.SIMDIC['STARTOUTPUT'] = res['outStartDate']
             self.SIMDIC['ENDOUTPUT'] = res['outEndDate']
             self.SIMDIC['STEPOUTPUT'] = res['outStep']
-            # set default landuse and method
-            self.SIMDIC['DEFAULT_LU'] = res['defLU']
-            self.SIMDIC['DEFAULT_IM'] = res['defIM']
-
             #print(self.SIMDIC)
             self.updatePars()
 
@@ -2421,6 +2402,7 @@ class IdrAgraTools():
         progress.setPercentage(100.)
 
     def exportSpatialData(self, progress):
+        self.validateTemporalMapBaselines()
         progress.setSection(self.tr('Export spatial data'))
         progress.setProgress(0.0)
 
@@ -2436,17 +2418,6 @@ class IdrAgraTools():
                 os.remove(f)
 
         progress.setProgress(25.0)
-
-        # get elevation layer
-        # dtmLay = ''
-        # try:
-        #     dtmLay = self.SIMDIC['ELEVMAP']['elevation']
-        # except:
-        #     progress.reportError(self.tr('Elevation is not set'), False)
-
-        # FIXED: check relative path
-        #if dtmLay.startswith('.'):
-        #    dtmLay = 'GPKG:'+os.path.join(os.path.dirname(self.SIMDIC['DBFILE']),dtmLay[2:])
 
         dtmLay = 'GPKG:' + self.SIMDIC['DBFILE'] + ':elevation'
         aRaster = QgsRasterLayer(dtmLay,'elevation','gdal') # check if dtm file exists
@@ -2491,6 +2462,26 @@ class IdrAgraTools():
                           )
 
         progress.setProgress(100.0)
+
+    def validateTemporalMapBaselines(self):
+        """Require a map from which later yearly maps can be carried forward."""
+
+        firstYear = int(self.SIMDIC['STARTYEAR'])
+        requiredMaps = [('idr_usemap', self.tr('land-use'))]
+        if int(self.SIMDIC['MODE']) != 0:
+            requiredMaps.append(('idr_irrmap', self.tr('irrigation-method')))
+
+        for layerName, description in requiredMaps:
+            layer = self.getVectorLayerByName(layerName)
+            if layer is None or not layer.isValid() or layer.featureCount() == 0:
+                raise RuntimeError(self.tr('A %s map is required before exporting spatial data.') % description)
+            request = QgsFeatureRequest().setFilterExpression(
+                '"date" IS NULL OR year("date") = %s' % firstYear)
+            if not any(layer.getFeatures(request)):
+                raise RuntimeError(self.tr(
+                    'The %s map needs either an undated baseline or a map for the first '
+                    'simulation year (%s). Later missing years reuse the preceding map.')
+                    % (description, firstYear))
 
     def runIdrAgra(self, progress=None):
         import subprocess

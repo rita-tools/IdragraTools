@@ -32,7 +32,7 @@ import os
 from datetime import date
 from qgis.PyQt.QtCore import QObject, QVariant
 from qgis import processing
-from qgis.core import QgsRasterLayer, QgsVectorLayer, QgsField
+from qgis.core import QgsRasterLayer, QgsVectorLayer, QgsField, QgsFeatureRequest
 from tools.suppress_child_feedback import SuppressChildFeedback
 from tools.write_pars_to_template import writeParsToTemplate
 
@@ -355,6 +355,8 @@ class ExportGeodataVector(QObject):
                        }
 
         init_wd = True # save the initial condition for water depth
+        landuseLayer = QgsVectorLayer(db_name + '|layername=idr_usemap', 'land uses', 'ogr')
+        firstYear = int(self.sim_dict['STARTYEAR'])
         for k,v_list in data.items():
             v_str = '\n'.join([str(v) for v in v_list])
             v_str = v_str.replace('NULL','-9999')
@@ -372,7 +374,12 @@ class ExportGeodataVector(QObject):
             out_file = out_file.replace('_mean','')
 
             if out_file.startswith('land_use_'):
-                #get the last numeric part
+                year = int(out_file.rsplit('_', 1)[1])
+                hasDatedMap = any(landuseLayer.getFeatures(QgsFeatureRequest().setFilterExpression('year("date") = %s' % year)))
+                if year != firstYear and not hasDatedMap:
+                    self.feedback.pushInfo(self.tr(
+                        'No land-use map supplied for year %s; IdrAgra will reuse the previous map.') % year)
+                    continue
                 out_file = out_file.replace('land_use_','soiluse_')
                 writeParsToTemplate(outfile=os.path.join(outPath, out_file + '.asc'),
                                     parsDict=asc_dict,
