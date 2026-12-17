@@ -352,7 +352,7 @@ class Exporter(QObject):
 
 		# export rice params
 		writeParsToTemplate(outfile=os.path.join(outPath, 'rice_soilparam.txt'),
-							parsDict={},
+							parsDict={'KSATII': self.simdic.get('KSATII', 0.06)},
 							templateName='rice_soilparam.txt')
 
 		# export domain map

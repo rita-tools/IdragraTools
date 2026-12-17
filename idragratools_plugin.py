@@ -384,6 +384,7 @@ class IdrAgraTools():
                         'PERIOD':'',
                         'ZEVALAY':0.1,
                         'ZTRANSLAY':0.9,
+                        'KSATII':0.06,
                         'LANDUSES':'landuses',
                         'EXTENT': '',
                         'CRS': '',
@@ -2283,6 +2284,7 @@ class IdrAgraTools():
             ### set hydrological model
             self.SIMDIC['ZEVALAY'] = res['zevalay']
             self.SIMDIC['ZTRANSLAY'] = res['ztranslay']
+            self.SIMDIC['KSATII'] = res['ksatII']
             self.SIMDIC['CAPILLARYFLAG'] = res['capRise']
             self.SIMDIC['MINSLOPE'] = res['minSlope']
             self.SIMDIC['MAXSLOPE'] = res['maxSlope']

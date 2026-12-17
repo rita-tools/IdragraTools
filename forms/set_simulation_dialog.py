@@ -102,7 +102,7 @@ class SetSimulationDialog(QMainWindow):
 		self.USEMONTHS_CB = QCheckBox(self.tr('Output each month'),self)
 		self.STARTDATE_LB = QLabel(self.tr('From day'),self)
 		self.ENDDATE_LB = QLabel(self.tr('To day'),self)
-		self.STEPDATE_LB = QLabel(self.tr('Time step (number of day)'),self)
+		self.STEPDATE_LB = QLabel(self.tr('Time step (number of days)'),self)
 		self.STARTDATE_TE = NoYearDate(self)
 		self.ENDDATE_TE = NoYearDate(self)
 		self.STEPDATE_SB = QSpinBox()
@@ -226,6 +226,7 @@ class SetSimulationDialog(QMainWindow):
 		### set hydrological model
 		self.EVALAY_SB.setValue(simSettings['ZEVALAY'])
 		self.TRANSLAY_SB.setValue(simSettings['ZTRANSLAY'])
+		self.KSATII_SB.setValue(simSettings.get('KSATII', 0.06))
 		# capillary rise
 		if simSettings['CAPILLARYFLAG']=='T':
 			self.CAPRISE_CB.setChecked(True)
@@ -286,7 +287,6 @@ class SetSimulationDialog(QMainWindow):
 
 		self.deleteGrid()
 		super().close()
-
 
 	def accept(self):
 		self.close()
@@ -528,6 +528,7 @@ class SetSimulationDialog(QMainWindow):
 		### get hydrological model
 		zevalay = self.EVALAY_SB.value()
 		ztranslay = self.TRANSLAY_SB.value()
+		ksatII = self.KSATII_SB.value()
 		capRise = ['F','T'][int(self.CAPRISE_CB.isChecked())]
 		minSlope = self.MINSLOPE_SB.value()
 		maxSlope = self.MAXSLOPE_SB.value()
@@ -548,7 +549,8 @@ class SetSimulationDialog(QMainWindow):
 				'defLU': defLU, 'defIM':defIM,
 				'useyearlymaps':useYearlyMaps, 'from':fromYear, 'to':toYear,
 				'vectorMode':vector_mode,'extent':dtmExtent, 'crs':crs, 'cellsize':cellsize,
-				'zevalay':zevalay,'ztranslay':ztranslay,'capRise':capRise,'minSlope':minSlope, 'maxSlope':maxSlope,
+				'zevalay':zevalay,'ztranslay':ztranslay,'ksatII':ksatII,
+				'capRise':capRise,'minSlope':minSlope, 'maxSlope':maxSlope,
 				'irrStart':irrStart, 'irrEnd':irrEnd,
 				'outMonth':outMonth, 'outStartDate': outStartDate, 'outEndDate': outEndDate, 'outStep': outStep
 				}

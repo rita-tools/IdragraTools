@@ -1,5 +1,5 @@
 # paddy soil parameters for rice
-ksat_II = 0.04
+ksat_II = [%KSATII%]
 N_II = 10.15
 thetaII_FC = 0.35
 thetaII_R = 0.08

@@ -430,7 +430,7 @@ class ExportGeodataVector(QObject):
 
         # export rice params
         writeParsToTemplate(outfile=os.path.join(outPath, 'rice_soilparam.txt'),
-                            parsDict={},
+                            parsDict={'KSATII': self.sim_dict.get('KSATII', 0.06)},
                             templateName='rice_soilparam.txt')
 
         self.feedback.setPercentage(100.0)
