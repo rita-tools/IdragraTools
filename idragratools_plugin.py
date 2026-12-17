@@ -2307,10 +2307,10 @@ class IdrAgraTools():
         # export irrigation parameters
         progress.setSection(self.tr('Export irrigation parameters'))
         path2irrigation = os.path.join(self.SIMDIC['OUTPUTPATH'], self.SIMDIC['IRRFOLDER'])
-        if not os.path.exists(path2irrigation):
-            os.makedirs(path2irrigation)
-        else:
+        if os.path.exists(path2irrigation):
             progress.pushInfo('Directory %s already exists and will be overwritten' % path2irrigation, False)
+            shutil.rmtree(path2irrigation)
+        os.makedirs(path2irrigation)
 
         exportIrrigationMethod(self.DBM, path2irrigation, progress, self.tr)
 

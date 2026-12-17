@@ -124,7 +124,6 @@ def exportLandUse(DBM,outPath, feedback = None,tr=None):
 
 	#print('in export_land_use, maxCropId:',maxCropId)
 
-	fakeFileName = '*'
 	for cropId in range(0, maxCropId + 1):
 		if not feedback._flag: return -1
 		# create crop params folder
@@ -170,6 +169,8 @@ def exportLandUse(DBM,outPath, feedback = None,tr=None):
 					}
 		soiluse = DBM.getRecordAsDict(tableName='idr_crop_types', fieldsList='', filterFld='id', filterValue=cropId)
 		#print('in export_land_use, soiluse:',soiluse)
+		if len(soiluse) == 0:
+			continue #%PS%: export only crops that actually exist
 		if len(soiluse)>0:
 			soiluse = soiluse[0]
 
@@ -234,7 +235,6 @@ def exportLandUse(DBM,outPath, feedback = None,tr=None):
 
 		# prepare new file name
 		cropFileName = crop_filename(cropId, cropDict['NAME'])
-		if cropId ==0: fakeFileName = cropFileName
 
 		# loop in used crop and export
 		# save to file
@@ -244,6 +244,10 @@ def exportLandUse(DBM,outPath, feedback = None,tr=None):
 
 		allCropsDict[str(cropId)]=cropFileName
 
+	# IdrAgra currently requires a row for every land-use ID from 1 to the
+	# maximum. Use a real, deterministic crop for compatibility-only gap rows;
+	# never synthesize a crop file (especially a reserved 0_*.tab override).
+	fallbackCropFileName = allCropsDict[min(allCropsDict, key=lambda value: int(value))]
 
 	# FIX: adjust gaps between soil use ids
 	# get maximum num of soil uses
@@ -251,14 +255,9 @@ def exportLandUse(DBM,outPath, feedback = None,tr=None):
 
 	#print('in export_land_use, maxSoilUseId:', maxSoilUseId)
 	if maxSoilUseId is None:
-		feedback.reportError('No aoil uses to be processed. Exiting...', True)
+		feedback.reportError('No land uses to be processed. Exiting...', True)
 
-	#soiluseList = DBM.getRecord(tableName = 'idr_soiluses',fieldsList='',filterFld='', filterValue=None, orderBy='id')
-
-	#recTemplate = '%-8s %-24s %-24s # %s'
-	recTemplate = '%s\t%s\t%s\t# %s'
-	soiluseRecs = []
-	soiluseRecs.append(recTemplate%('Cr_ID','Crop1','Crop2','Comments'))
+	soiluseRows = []
 	soiluseIds = []
 
 	# export soil uses
@@ -267,13 +266,13 @@ def exportLandUse(DBM,outPath, feedback = None,tr=None):
 		#
 		#soiluse = soiluse[1:]  # remove first field "fid"
 		#i = soiluse[0]
-		landuseName = 'Fake soil use'
-		soiluseIds.append(str(i))
-		firstCrop = fakeFileName
+		landuseName = 'Compatibility placeholder (unused land-use ID)'
+		firstCrop = fallbackCropFileName
 		secondCrop = '*'
 
 		soiluse = DBM.getRecordAsDict(tableName='idr_soiluses', fieldsList='', filterFld='id', filterValue=i)
 		#print(soiluse)
+		soiluseIds.append(str(i))
 		if len(soiluse)>0:
 			soiluse = soiluse[0]
 
@@ -308,10 +307,11 @@ def exportLandUse(DBM,outPath, feedback = None,tr=None):
 						False)
 				secondCrop = allCropsDict[cropIdList[1]]
 
-		soiluseRecs.append(recTemplate%(i,firstCrop,secondCrop,landuseName))
+		soiluseRows.append((i, firstCrop, secondCrop, '# %s' % landuseName))
 		
 	# collapse soiluserecords
-	tableString = '\n'.join(soiluseRecs)
+	tableString = formatCropTable(
+		('Landuse_ID', 'Crop1', 'Crop2', '# Comments'), soiluseRows)
 	# save to file
 	writeParsToTemplate(outfile=os.path.join(outPath,'soil_uses.txt'),
 									parsDict =  {'SOILUSES':tableString},

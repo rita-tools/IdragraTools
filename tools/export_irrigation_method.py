@@ -76,7 +76,7 @@ def exportIrrigationMethod(DBM,outPath, feedback = None,tr=None):
 
 		# make default parameters with empty values
 		irrDict = {'ID': irrId,
-				   'NAME': 'not implemented',
+				   'NAME': 'compatibility placeholder unused',
 				   'IRR_EFF': 0,
 				   'QADAQ': 0,
 				   'KSTRESS': 0,

@@ -69,8 +69,8 @@ class OverviewReportBuilder(ReportBuilder):
 
 
     def parseLanduseFile(self, pathToLanduseFile):
-        # # List of crops to be simulated, columns must be separated by one or more tab characters
-        # Cr_ID	Crop1	Crop2	# Comments
+        # # List of crops to be simulated; columns are be separated by any number of spaces or tab characters
+        # Landuse_ID  Crop1  Crop2  # Comments
         # 1	3.tab	*	# corn monoculture
         # 2	4.tab	2.tab	# wheat and corn alternate
         # 3	1.tab	*	# bare soil
@@ -92,7 +92,7 @@ class OverviewReportBuilder(ReportBuilder):
                     if dataStr:
                         if dataStr=='endTable': break
 
-                        toks = dataStr.split(' ')
+                        toks = dataStr.split()
                         if not isFirst:
                             res['id'].append(int(toks[0]))
                             #print('toks1',toks[1])
