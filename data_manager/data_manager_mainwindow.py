@@ -18,7 +18,8 @@ class DataManagerMainwindow(QMainWindow):
     """Read-only project timeseries explorer with temporary CSV comparisons."""
 
     def __init__(self, parent=None, title='', confDict=None, dbFile='',
-                 initStartDate='2000-01-01', initEndDate='2005-12-31', settings=None):
+                 initStartDate='2000-01-01', initEndDate='2005-12-31', settings=None,
+                 focusControlPointId=None, preferredYear=None):
         super().__init__(parent)
         self.installation_dir = os.path.dirname(__file__)
         self.dbFile = dbFile
@@ -30,8 +31,10 @@ class DataManagerMainwindow(QMainWindow):
         self.setWindowTitle(title)
         self.initUI()
         self.setupTreeWidget()
+        if focusControlPointId is not None:
+            self.focusControlPoint(focusControlPointId)
 
-        self.TF = TimeFilter(initStartDate, initEndDate)
+        self.TF = TimeFilter(initStartDate, initEndDate, preferredYear)
         layout = QVBoxLayout()
         layout.addWidget(self.TF)
         widget = QWidget(self)
@@ -171,12 +174,30 @@ class DataManagerMainwindow(QMainWindow):
             groupItem.setFlags(groupItem.flags() | Qt.ItemIsAutoTristate | Qt.ItemIsUserCheckable)
             for featureName, series in featureGroups.items():
                 featureItem = QTreeWidgetItem(groupItem, [featureName])
+                if series:
+                    featureItem.setData(0, Qt.UserRole, (
+                        series[0].get('source'), series[0].get('id')))
                 featureItem.setFlags(
                     featureItem.flags() | Qt.ItemIsAutoTristate | Qt.ItemIsUserCheckable)
                 for item in series:
                     leaf = QTreeWidgetItem(featureItem, [item['name']])
                     leaf.setFlags(leaf.flags() | Qt.ItemIsUserCheckable)
                     leaf.setCheckState(0, Qt.Checked if item.get('plot') == 'True' else Qt.Unchecked)
+
+    def focusControlPoint(self, controlPointId):
+        root = self.TS_EXPLORER.invisibleRootItem()
+        for groupIndex in range(root.childCount()):
+            group = root.child(groupIndex)
+            group.setExpanded(False)
+            for featureIndex in range(group.childCount()):
+                feature = group.child(featureIndex)
+                source, featureId = feature.data(0, Qt.UserRole) or (None, None)
+                if source == 'control_point' and int(featureId) == int(controlPointId):
+                    group.setExpanded(True)
+                    feature.setExpanded(True)
+                    self.TS_EXPLORER.setCurrentItem(feature)
+                    self.TS_EXPLORER.scrollToItem(feature)
+                    return
 
     def find_checked(self):
         checked = []

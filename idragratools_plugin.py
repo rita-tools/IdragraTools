@@ -67,11 +67,7 @@ if cmd_folder not in sys.path:
 
 from qgis.core import Qgis, QgsApplication, QgsMapLayer, QgsProject, QgsProviderRegistry, QgsVectorLayer, \
     QgsGeometry, QgsFeature, QgsFeatureRequest, QgsExpression, QgsEditorWidgetSetup, QgsEditFormConfig, QgsAction, \
-    QgsAttributeEditorField, QgsRasterLayer, QgsRectangle
-try:
-    from qgis.core import QgsAttributeEditorAction
-except ImportError:  # QGIS < 3.22
-    QgsAttributeEditorAction = None
+    QgsAttributeEditorAction, QgsAttributeEditorField, QgsRasterLayer, QgsRectangle
 try:
     from qgis.core import QgsFileUtils
 except ImportError:
@@ -1123,10 +1119,7 @@ class IdrAgraTools():
         vlayerList = QgsProject.instance().mapLayersByName(self.LYRNAME['idr_control_points'])
         for vlayer in vlayerList:
             self.setupControlPointFormActions(vlayer)
-            if Qgis.QGIS_VERSION_INT >= 32200:
-                self.setupControlPointFormLayout(vlayer)
-            else:
-                self.setCustomForm(vlayer, 'control_point_dialog')
+            self.setupControlPointFormLayout(vlayer)
 
     def setupControlPointFormLayout(self, layer):
         """Build one form layout which works in dialogs and table Form View."""
@@ -1138,85 +1131,38 @@ class IdrAgraTools():
             root.addChildElement(QgsAttributeEditorField(
                 field.name(), fieldIndex, root))
 
-        actionNames = {
-            self.tr('Plot 1st layer WC').casefold(),
-            self.tr('Plot 1st layer vars').casefold(),
-            self.tr('Plot 2nd layer WC').casefold(),
-            self.tr('Plot 2nd layer vars').casefold(),
-            self.tr('Plot Irrigation Events').casefold(),
-            self.tr('Plot phenology...').casefold(),
-        }
+        actionName = self.tr('Explore this control point').casefold()
         for action in layer.actions().actions():
-            if action.name().casefold() in actionNames:
+            if action.name().casefold() == actionName:
                 root.addChildElement(QgsAttributeEditorAction(action, root))
 
-        layout = (Qgis.AttributeFormLayout.DragAndDrop
-                  if Qgis.QGIS_VERSION_INT >= 33200
-                  else QgsEditFormConfig.TabLayout)
-        config.setLayout(layout)
+        config.setLayout(Qgis.AttributeFormLayout.DragAndDrop)
         layer.setEditFormConfig(config)
 
+    # Make sure that when opening the control point form view we see only the correct "Explore this control point" action
     def setupControlPointFormActions(self, layer):
-        """Expose control-point plots in QGIS' embedded attribute form."""
-        actionSpecs = (
-            ('eva_wc', self.tr('Plot 1st layer WC')),
-            ('eva_vars', self.tr('Plot 1st layer vars')),
-            ('trans_wc', self.tr('Plot 2nd layer WC')),
-            ('trans_vars', self.tr('Plot 2nd layer vars')),
-            ('irr_events', self.tr('Plot Irrigation Events')),
-            ('phenology', self.tr('Plot phenology...')),
-        )
-        actionNames = {label.casefold() for actionKey, label in actionSpecs}
+        label = self.tr('Explore this control point')
         actionManager = layer.actions()
         for action in list(actionManager.actions()):
-            if action.name().casefold() in actionNames:
+            if ".plotControlPointAction(" in action.command():
                 actionManager.removeAction(action.id())
-        actionType = (Qgis.AttributeActionType.GenericPython
-                      if Qgis.QGIS_VERSION_INT >= 33000
-                      else QgsAction.GenericPython)
-        for actionKey, label in actionSpecs:
-            command = (f"qgis.utils.plugins['IdragraTools']"
-                       f".plotControlPointAction([% $id %], '{actionKey}', form)")
-            action = QgsAction(actionType, label, command, '', False,
-                               label, {'Form'})
-            actionManager.addAction(action)
+        command = "qgis.utils.plugins['IdragraTools'].plotControlPointAction([% $id %])"
+        action = QgsAction(
+            Qgis.AttributeActionType.GenericPython, label, command, '',
+            False, label, {'Form'})
+        actionManager.addAction(action)
 
-    def plotControlPointAction(self, featureId, actionKey, sourceForm=None):
-        """Run a control-point plot from an embedded attribute-form action."""
-        layers = QgsProject.instance().mapLayersByName(
-            self.LYRNAME['idr_control_points'])
-        if not layers:
+    # Open the timeseries explorer and highlight this specific control point
+    def plotControlPointAction(self, featureId):
+        layer = self.getVectorLayerByName('idr_control_points')
+        if layer is None or not layer.isValid():
             return
-        feature = layers[0].getFeature(int(featureId))
+        feature = layer.getFeature(int(featureId))
         if not feature.isValid():
             return
 
-        from .layerforms import control_point_dialog
-        plotParent = sourceForm or self.iface.mainWindow()
-        control_point_dialog.myDialog = plotParent
-        control_point_dialog.layer = layers[0]
-        control_point_dialog.feature = feature
         controlId = int(feature['id'])
-        controlName = feature['name']
-        plotFunctions = {
-            'eva_wc': control_point_dialog.plotEvaWC,
-            'eva_vars': control_point_dialog.plotEvaVars,
-            'trans_wc': control_point_dialog.plotTransWC,
-            'trans_vars': control_point_dialog.plotTransVars,
-            'irr_events': control_point_dialog.plotIrrEvents,
-        }
-        if actionKey in plotFunctions:
-            plotFunctions[actionKey](controlId, controlName)
-            return
-        if actionKey == 'phenology':
-            keys = list(self.CONTROL_PHENO_VARS)
-            labels = [self.CONTROL_PHENO_VARS[key][0] for key in keys]
-            label, accepted = QInputDialog.getItem(
-                plotParent, self.tr('Plot phenology'),
-                self.tr('Variable'), labels, 0, False)
-            if accepted:
-                control_point_dialog.plotPhenologyKey(
-                    keys[labels.index(label)])
+        self.manageTimeSeries(focusControlPointId=controlId)
 
     def setupIrrigationUnitLayer(self):
         vlayerList = QgsProject.instance().mapLayersByName(self.LYRNAME['idr_distrmap'])
@@ -1947,185 +1893,21 @@ class IdrAgraTools():
         return res
 
 
-    def manageTimeSerie(self):
+    def manageTimeSeries(self, _checked=False, focusControlPointId=None):
+        from .data_manager.configuration import TimeseriesConfigurationBuilder
         from .data_manager.data_manager_mainwindow import DataManagerMainwindow
-        import copy
-        import random
 
-        minTime = ''
-        maxTime = ''
-
-        tNameList = list(self.METEONAME.keys()) + list(self.WATERSOURCENAME.keys())
-
-        for tName in tNameList:
-            vals = self.DBM.getMinMax(tName, 'timestamp')
-            vals = vals[0]
-            if vals[0]:
-                if minTime == '':
-                    minTime = vals[0]
-                else:
-                    if minTime > vals[0]:
-                        minTime = vals[0]
-
-            if vals[1]:
-                if maxTime == '':
-                    maxTime = vals[1]
-                else:
-                    if maxTime < vals[1]:
-                        maxTime = vals[1]
-
-        confDict = {}
-        for lyrTable, lyrName in self.LYRNAME.items():
-            # 'idr_crop_fields','idr_weather_stations','idr_gw_wells','idr_nodes','idr_links'
-            lyrDict = {}
-            baseList = []
-            if lyrTable == 'idr_weather_stations':
-                baseList = [{'name': self.METEONAME['ws_tmax'], 'plot': 'False', 'color': '#ff0000ff', 'style': '-',
-                             'axes': 'y', 'table': "ws_tmax", 'id': -1},
-                            {'name': self.METEONAME['ws_tmin'], 'plot': 'False', 'color': '#00ffffff', 'style': '-',
-                             'axes': 'y', 'table': "ws_tmin", 'id': -1},
-                            {'name': self.METEONAME['ws_ptot'], 'plot': 'False', 'color': '#0000ff', 'style': 's',
-                             'axes': 'y', 'table': "ws_ptot", 'id': -1},
-                            {'name': self.METEONAME['ws_umin'], 'plot': 'False', 'color': '#00ffff54', 'style': '-',
-                             'axes': 'y', 'table': "ws_umin", 'id': -1},
-                            {'name': self.METEONAME['ws_umax'], 'plot': 'False', 'color': '#0000ff54', 'style': '-',
-                             'axes': 'y', 'table': "ws_umax", 'id': -1},
-                            {'name': self.METEONAME['ws_vmed'], 'plot': 'False', 'color': '#ff660054', 'style': '-',
-                             'axes': 'y', 'table': "ws_vmed", 'id': -1},
-                            {'name': self.METEONAME['ws_rgcorr'], 'plot': 'False', 'color': '#80800054', 'style': '-',
-                             'axes': 'y', 'table': "ws_rgcorr", 'id': -1}
-                            ]
-
-            # if lyrTable == 'idr_control_points':
-            #     baseList = [
-            #         {'name': self.CPVARNAME['cp_rain_mm'], 'plot': 'False', 'color': '#ff0000ff', 'style': '-',
-            #          'axes': 'y', 'table': 'cp_rain_mm', 'id': -1},
-            #         {'name': self.CPVARNAME['cp_Tmax'], 'plot': 'False', 'color': '#ff0000ff', 'style': '-',
-            #          'axes': 'y', 'table': 'cp_Tmax', 'id': -1},
-            #         {'name': self.CPVARNAME['cp_Tmin'], 'plot': 'False', 'color': '#ff0000ff', 'style': '-',
-            #          'axes': 'y', 'table': 'cp_Tmin', 'id': -1},
-            #         {'name': self.CPVARNAME['cp_et0'], 'plot': 'False', 'color': '#ff0000ff', 'style': '-',
-            #          'axes': 'y', 'table': 'cp_et0', 'id': -1},
-            #         {'name': self.CPVARNAME['cp_kcb'], 'plot': 'False', 'color': '#ff0000ff', 'style': '-',
-            #          'axes': 'y', 'table': 'cp_kcb', 'id': -1},
-            #         {'name': self.CPVARNAME['cp_lai'], 'plot': 'False', 'color': '#ff0000ff', 'style': '-',
-            #          'axes': 'y', 'table': 'cp_lai', 'id': -1},
-            #         {'name': self.CPVARNAME['cp_pday'], 'plot': 'False', 'color': '#ff0000ff', 'style': '-',
-            #          'axes': 'y', 'table': 'cp_pday', 'id': -1},
-            #         {'name': self.CPVARNAME['cp_irrig_mm'], 'plot': 'False', 'color': '#ff0000ff', 'style': '-',
-            #          'axes': 'y', 'table': 'cp_irrig_mm', 'id': -1},
-            #         {'name': self.CPVARNAME['cp_peff_mm'], 'plot': 'False', 'color': '#ff0000ff', 'style': '-',
-            #          'axes': 'y', 'table': 'cp_peff_mm', 'id': -1},
-            #         {'name': self.CPVARNAME['cp_h2o_dispL_mm'], 'plot': 'False', 'color': '#ff0000ff', 'style': '-',
-            #          'axes': 'y', 'table': 'cp_h2o_dispL_mm', 'id': -1},
-            #         {'name': self.CPVARNAME['cp_h2o_disp_mm'], 'plot': 'False', 'color': '#ff0000ff', 'style': '-',
-            #          'axes': 'y', 'table': 'cp_h2o_disp_mm', 'id': -1},
-            #         {'name': self.CPVARNAME['cp_interception_mm'], 'plot': 'False', 'color': '#ff0000ff', 'style': '-',
-            #          'axes': 'y', 'table': 'cp_interception_mm', 'id': -1},
-            #         {'name': self.CPVARNAME['cp_runoff_mm'], 'plot': 'False', 'color': '#ff0000ff', 'style': '-',
-            #          'axes': 'y', 'table': 'cp_runoff_mm', 'id': -1},
-            #         {'name': self.CPVARNAME['cp_infiltration_mm'], 'plot': 'False', 'color': '#ff0000ff', 'style': '-',
-            #          'axes': 'y', 'table': 'cp_infiltration_mm', 'id': -1},
-            #         {'name': self.CPVARNAME['cp_eva_pot_mm'], 'plot': 'False', 'color': '#ff0000ff', 'style': '-',
-            #          'axes': 'y', 'table': 'cp_eva_pot_mm', 'id': -1},
-            #         {'name': self.CPVARNAME['cp_eva_mm'], 'plot': 'False', 'color': '#ff0000ff', 'style': '-',
-            #          'axes': 'y', 'table': 'cp_eva_mm', 'id': -1},
-            #         {'name': self.CPVARNAME['cp_perc1_mm'], 'plot': 'False', 'color': '#ff0000ff', 'style': '-',
-            #          'axes': 'y', 'table': 'cp_perc1_mm', 'id': -1},
-            #         {'name': self.CPVARNAME['cp_theta1_mm'], 'plot': 'False', 'color': '#ff0000ff', 'style': '-',
-            #          'axes': 'y', 'table': 'cp_theta1_mm', 'id': -1},
-            #         {'name': self.CPVARNAME['cp_ponding_mm'], 'plot': 'False', 'color': '#ff0000ff', 'style': '-',
-            #          'axes': 'y', 'table': 'cp_ponding_mm', 'id': -1},
-            #         {'name': self.CPVARNAME['cp_trasp_pot_mm'], 'plot': 'False', 'color': '#ff0000ff', 'style': '-',
-            #          'axes': 'y', 'table': 'cp_trasp_pot_mm', 'id': -1},
-            #         {'name': self.CPVARNAME['cp_trasp_act_mm'], 'plot': 'False', 'color': '#ff0000ff', 'style': '-',
-            #          'axes': 'y', 'table': 'cp_trasp_act_mm', 'id': -1},
-            #         {'name': self.CPVARNAME['cp_ks'], 'plot': 'False', 'color': '#ff0000ff', 'style': '-', 'axes': 'y',
-            #          'table': 'cp_ks', 'id': -1},
-            #         {'name': self.CPVARNAME['cp_thickness_II_m'], 'plot': 'False', 'color': '#ff0000ff', 'style': '-',
-            #          'axes': 'y', 'table': 'cp_thickness_II_m', 'id': -1},
-            #         {'name': self.CPVARNAME['cp_wat_table_depth_under_root_m'], 'plot': 'False', 'color': '#ff0000ff',
-            #          'style': '-', 'axes': 'y', 'table': 'cp_wat_table_depth_under_root_m', 'id': -1},
-            #         {'name': self.CPVARNAME['cp_capflux_mm'], 'plot': 'False', 'color': '#ff0000ff', 'style': '-',
-            #          'axes': 'y', 'table': 'cp_capflux_mm', 'id': -1},
-            #         {'name': self.CPVARNAME['cp_perc2_mm'], 'plot': 'False', 'color': '#ff0000ff', 'style': '-',
-            #          'axes': 'y', 'table': 'cp_perc2_mm', 'id': -1},
-            #         {'name': self.CPVARNAME['cp_theta2_mm'], 'plot': 'False', 'color': '#ff0000ff', 'style': '-',
-            #          'axes': 'y', 'table': 'cp_theta2_mm', 'id': -1},
-            #         {'name': self.CPVARNAME['cp_theta_old_mm'], 'plot': 'False', 'color': '#ff0000ff', 'style': '-',
-            #          'axes': 'y', 'table': 'cp_theta_old_mm', 'id': -1},
-            #         {'name': self.CPVARNAME['cp_rawbig'], 'plot': 'False', 'color': '#ff0000ff', 'style': '-',
-            #          'axes': 'y', 'table': 'cp_rawbig', 'id': -1},
-            #         {'name': self.CPVARNAME['cp_rawinf'], 'plot': 'False', 'color': '#ff0000ff', 'style': '-',
-            #          'axes': 'y', 'table': 'cp_rawinf', 'id': -1},
-            #         {'name': self.CPVARNAME['cp_wat_table_depth_m'], 'plot': 'False', 'color': '#ff0000ff',
-            #          'style': '-', 'axes': 'y', 'table': 'cp_wat_table_depth_m', 'id': -1},
-            #         {'name': self.CPVARNAME['cp_distr_irr_mm'], 'plot': 'False', 'color': '#ff0000ff', 'style': '-',
-            #          'axes': 'y', 'table': 'cp_distr_irr_mm', 'id': -1},
-            #         {'name': self.CPVARNAME['cp_priv_well_irr_mm'], 'plot': 'False', 'color': '#ff0000ff',
-            #          'style': '-', 'axes': 'y', 'table': 'cp_priv_well_irr_mm', 'id': -1},
-            #         {'name': self.CPVARNAME['cp_espperc1'], 'plot': 'False', 'color': '#ff0000ff', 'style': '-',
-            #          'axes': 'y', 'table': 'cp_espperc1', 'id': -1},
-            #         {'name': self.CPVARNAME['cp_espperc2'], 'plot': 'False', 'color': '#ff0000ff', 'style': '-',
-            #          'axes': 'y', 'table': 'cp_espperc2', 'id': -1},
-            #         {'name': self.CPVARNAME['cp_irr_loss_mm'], 'plot': 'False', 'color': '#ff0000ff', 'style': '-',
-            #          'axes': 'y', 'table': 'cp_irr_loss_mm', 'id': -1}
-            #     ]
-
-            if lyrTable == 'idr_nodes':
-                baseList = [
-                    {'name': self.WATERSOURCENAME['node_disc'], 'plot': 'False', 'color': '', 'style': '-', 'axes': 'y',
-                     'table': 'node_disc', 'id': -1},
-                    {'name': self.WATERSOURCENAME['node_act_disc'], 'plot': 'False', 'color': '', 'style': '-', 'axes': 'y',
-                     'table': 'node_act_disc', 'id': -1}
-                ]
-
-            if len(baseList) > 0:
-                # open layer
-                # ~ gpkg_layer = self.DBM.DBName + '|layername='+lyrTable
-                # ~ vLayer = QgsVectorLayer(gpkg_layer, lyrTable, "ogr")
-                vlayerList = QgsProject.instance().mapLayersByName(self.LYRNAME[lyrTable])
-                vLayer = None
-                if len(vlayerList) > 0:
-                    vLayer = vlayerList[0]
-
-                    # thanks to https://gis.stackexchange.com/questions/138769/is-it-possible-to-sort-the-features-by-an-attribute-programmatically
-                    request = QgsFeatureRequest()
-
-                    # set order by field
-                    clause = QgsFeatureRequest.OrderByClause('id', ascending=True)
-                    orderby = QgsFeatureRequest.OrderBy([clause])
-                    request.setOrderBy(orderby)
-
-                    # loop in features
-                    featDict = {}
-                    if vLayer.selectedFeatureCount() > 0:
-                        featList = vLayer.getSelectedFeatures(request)
-                    else:
-                        featList = vLayer.getFeatures(request)
-
-                    for feat in featList:
-                        f_add = 1
-                        # ~ try: f_add = feat['f_alloutput']
-                        # ~ except: f_add = 1
-
-                        if f_add == 1:
-                            # add to dictionary
-                            featName = '%s [%s]' % (feat['name'], feat['id'])
-                            featDict[featName] = copy.deepcopy(baseList)
-
-                            for p in range(len(baseList)):
-                                featDict[featName][p]['name'] = '%s [%s]' % (baseList[p]['name'], feat['id'])
-                                featDict[featName][p]['id'] = feat['id']
-                                if featDict[featName][p]['color'] == '': featDict[featName][p]['color'] = "#" + ''.join(
-                                    [random.choice('0123456789ABCDEF') for j in range(6)])
-
-                            confDict[self.LYRNAME[lyrTable]] = featDict
-
-        self.dlg = DataManagerMainwindow(self.iface.mainWindow(), self.tr('Data manager'), confDict, self.DBM.DBName,
-                                         minTime,
-                                         maxTime,
-                                         self.s)  # it's required the new mainwindow lives in the plugin object
+        builder = TimeseriesConfigurationBuilder(
+            self.DBM, self.getVectorLayerByName, self.getRowCol, self.LYRNAME,
+            self.METEONAME, self.WATERSOURCENAME, self.CPVARNAME,
+            self.CONTROL_PHENO_VARS, self.SIMDIC, self.tr)
+        configuration, minimum, maximum = builder.build(focusControlPointId)
+        simulationYears = [int(year) for year in self.SIMDIC.get('YEARS', [])]
+        preferredYear = min(simulationYears) if focusControlPointId is not None and simulationYears else None
+        self.dlg = DataManagerMainwindow(
+            self.iface.mainWindow(), self.tr('Data manager'), configuration,
+            self.DBM.DBName, minimum, maximum, self.s,
+            focusControlPointId, preferredYear)
         self.dlg.show()
 
     def runAll(self):

@@ -32,6 +32,7 @@ from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtGui import QStandardItem, QStandardItemModel
 from qgis.PyQt.QtWidgets import QMdiSubWindow, QTableView
 from data_manager.chart_widget import ChartWidget
+from data_manager.color_utils import with_alpha
 
 class DataWindow(QMdiSubWindow):
     def __init__(self, parent=None, title='', headers=None, rows=None):
@@ -116,7 +117,7 @@ class DataWindow(QMdiSubWindow):
                                             color=conf['color'],
                                             name=conf['name'],
                                             yaxis=1,
-                                            shadow = conf['color']+'29'
+                                            shadow=with_alpha(conf['color'], '29')
                                             )
                 else:
                     # print('conf: %s'%conf)
@@ -128,6 +129,10 @@ class DataWindow(QMdiSubWindow):
                                             yaxis=1)
 
         self.CHART.setTitles(xlabs=None, ylabs=None, xTitle=None, yTitle=None, y2Title=None, mainTitle=None)
+        self.CHART.ax.relim()
+        self.CHART.ax.autoscale_view()
+        self.CHART.fixLayout()
+        self.CHART.canvas.draw()
         self.home_xlim = self.CHART.ax.get_xlim()
         self.home_ylim = self.CHART.ax.get_ylim()
         self.setWidget(self.CHART)

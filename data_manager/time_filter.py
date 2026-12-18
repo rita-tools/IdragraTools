@@ -5,7 +5,7 @@ from datetime import timedelta
 import os
 
 class TimeFilter(QWidget):
-	def __init__(self,initStartDate = '2000-01-01', initEndDate='2005-12-31'):
+	def __init__(self,initStartDate = '2000-01-01', initEndDate='2005-12-31', preferredYear=None):
 		QWidget.__init__(self)
 		self.initStartDate = initStartDate
 		self.initEndDate = initEndDate
@@ -34,6 +34,9 @@ class TimeFilter(QWidget):
 		yearList = [str(y) for y in yearList]
 		self.YEAR_CB.clear()
 		self.YEAR_CB.addItems(yearList)
+		if preferredYear is not None and str(preferredYear) in yearList:
+			self.YEAR_CB.setCurrentText(str(preferredYear))
+			self.YEAR_RB.setChecked(True)
 		
 		# init period selector
 		self.FROMDAY.setDate(startDate)

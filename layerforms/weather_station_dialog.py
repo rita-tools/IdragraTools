@@ -35,6 +35,7 @@ from qgis.core import *
 from IdragraTools.qt_compat import QAction
 from IdragraTools.layerforms.utils import *
 from IdragraTools.data_manager.chart_widget import ChartWidget
+from IdragraTools.data_manager.color_utils import with_alpha
 from tools.show_message import showCriticalMessageBox
 
 def formOpen(dialog,layerid,featureid):
@@ -170,7 +171,7 @@ def plotMeteoVars(wsId,name):
 	for p in plotList:
 		shadow = False
 		if p['table']=='ws_ptot':
-			shadow = p['color']+'29'
+			shadow = with_alpha(p['color'], '29')
 		# get data
 		dateTimeList, values = qgis.utils.plugins['IdragraTools'].DBM.getTimeSeries(p['table'],p['id'])
 		print('ws:',type(dateTimeList[0]))
@@ -200,7 +201,7 @@ def plotMeteoVars(wsId,name):
 	for p in plotList:
 		shadow = False
 		if p['table']=='ws_ptot':
-			shadow = p['color']+'29'
+			shadow = with_alpha(p['color'], '29')
 		# get data
 		dateTimeList, values = qgis.utils.plugins['IdragraTools'].DBM.getTimeSeries(p['table'],p['id'])
 		cw.addTimeSerie(dateTimeList,values,lineType='-',color=p['color'],name = p['name'],yaxis = p['axes'],shadow= shadow)
@@ -226,7 +227,7 @@ def plotMeteoVars(wsId,name):
 	for p in plotList:
 		shadow = False
 		if p['table']=='ws_ptot':
-			shadow = p['color']+'29'
+			shadow = with_alpha(p['color'], '29')
 		# get data
 		dateTimeList, values = qgis.utils.plugins['IdragraTools'].DBM.getTimeSeries(p['table'],p['id'])
 		cw.addTimeSerie(dateTimeList,values,lineType='-',color=p['color'],name = p['name'],yaxis = p['axes'],shadow= shadow)
