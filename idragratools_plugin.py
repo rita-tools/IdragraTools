@@ -3778,35 +3778,6 @@ class IdrAgraTools():
         EGV = ExportGeodataVector(None,self.SIMDIC,progress,self.tr)
         EGV.exportGeodata()
 
-    def test2(self):
-        from .tools.get_timeseries_consistency import getTimeSeriesConsistency
-        progress = MyProgress()
-        weatStatList = self.DBM.getUniqueValues('id','idr_weather_stations')
-        watSourceWithData = self.DBM.getUniqueValues('wsid','node_act_disc')
-        watSourceList = []
-        if (self.SIMDIC['MODE']  in [1,'1']):
-            tempList = self.DBM.getUniqueValues('inlet_node','idr_distrmap')
-
-            for watSource in tempList:
-                if watSource in watSourceWithData:
-                    if watSource not in watSourceList: watSourceList.append(watSource)
-                else:
-                    # get upper nodes
-                    res= self.DBM.getAllSourceNode(watSource)
-                    print('nodeList', res['nodeList'])
-                    for node in res['nodeList']:
-                        if node in watSourceWithData:
-                            if node not in watSourceList: watSourceList.append(node)
-
-
-        print('weatStatList',weatStatList)
-        print('watSourceList',watSourceList)
-
-        res = getTimeSeriesConsistency(dbname = self.DBM.DBName, fromTime='1998-01-01', toTime='2002-12-31',
-                                       weatStatList=weatStatList, watSourceList=watSourceList,
-                                       feedback=progress,tr=self.tr)
-        print(res)
-
     def createImageMap(self):
         from tools.layout_to_image import layoutToImage
 

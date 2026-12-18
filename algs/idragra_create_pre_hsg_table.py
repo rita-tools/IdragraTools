@@ -42,7 +42,6 @@ from qgis.core import (QgsProcessing,
 					   QgsFeature)
 import numpy as np
 import os
-from ..tools.import_from_csv import *
 
 class IdragraCreatePreHSGTable(QgsProcessingAlgorithm):
 	"""

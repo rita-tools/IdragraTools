@@ -522,38 +522,6 @@ class SQLiteDriver(QObject):
 		joinedData = "('"+ joinedData +"')"
 		return joinedData
 		
-	def importNumpyArray(self, name, columnNames, columnTypes, values, overwrite=True):
-		#name = name.encode('utf-8')
-		name = "'%s'"%name
-		numCols = len(columnNames)
-		fields = ', '.join(columnNames)
-		fields_types = ["{} {}".format(f, t) for f, t in zip(columnNames, columnTypes)]
-		fields_types = ', '.join(fields_types)
-		concatValues = []
-		nrows,ncols = values.shape
-		for r in range(0,nrows):
-			concatValues.append(self.joinRecord(values[r,:]))
-		
-		#concatValues = apply_along_axis(self.joinRecord, axis=1, arr=values)
-		concatValues = ', '.join(concatValues)
-		
-		sql = 'BEGIN; '
-		# DROP TABLE IF EXISTS  is exist
-		if overwrite: sql += 'DROP TABLE IF EXISTS  IF EXISTS %s; ' %(name)
-		# create table
-		sql += 'CREATE TABLE %s (%s); ' %(name,fields_types)
-		# populate table
-		sql += 'INSERT INTO %s (%s) VALUES %s; ' %(name,fields,concatValues)
-		sql += 'COMMIT;'
-		
-		try:
-			self.startConnection()
-			self.cur.executescript(sql)
-		except Exception as e:
-			self.progress.setInfo('SQL error %s at %s' %(str(e),sql),True)
-		finally:
-			self.stopConnection()
-			
 	def OLDimportDataFromCSV(self, filename, tablename, timeFldIdx, valueFldIdx, sensorId, skip,timeFormat,column_sep):
 		concatValues = []
 		# oper CSV file
@@ -592,69 +560,6 @@ class SQLiteDriver(QObject):
 
 		
 
-	def importCSV(self,filename,name, columnTypes = [], column_sep = ";", overwrite = True):
-		columnNames = []
-		#columnTypes = []
-		concatValues = []
-		# oper CSV file
-		in_file = open(filename,"r")
-		i = 0
-		while 1:
-			in_line = in_file.readline()
-			if len(in_line) == 0:
-				break
-			
-			if in_line[0] == '#':
-				i = 0 # make valid line counter to zero
-				pass # skip comments
-			else:
-				# process the line
-				in_line = in_line[:-1]
-				#print 'LN %d: %s'%(i,in_line)
-				values = in_line.split(column_sep)
-				if i == 0:
-					# first is column name
-					#print values
-					columnNames = self.parseValues(values)
-				else:
-					# try to guess value types
-					if len(columnTypes)!=len(columnNames):
-						for val in values:
-							try:
-								toNumber = float(val)
-								columnTypes.append('REAL')
-							except:
-								columnTypes.append('TEXT')
-					
-					concatValues.append("('"+ "', '".join(self.parseValues(values))+"')")
-					
-				i+=1
-		
-		fields = ', '.join(columnNames)
-		fields_types = ["{} {}".format(f, t) for f, t in zip(columnNames, columnTypes)]
-		fields_types = ', '.join(fields_types)
-		concatValues = ', '.join(concatValues)
-		
-		name = name.encode('utf-8')
-		
-		sql = 'BEGIN; '
-		# DROP TABLE IF EXISTS  is exist
-		if overwrite: sql += 'DROP TABLE IF EXISTS  IF EXISTS "%s"; ' %(name)
-		# create table
-		sql += 'CREATE TABLE "%s" (%s); ' %(name,fields_types)
-		# populate table
-		sql += 'INSERT INTO "%s" (%s) VALUES %s; ' %(name,fields,concatValues)
-		sql += 'COMMIT;'
-		
-		try:
-			self.startConnection()
-			self.cur.executescript(sql)
-		except Exception as e:
-			self.progress.setInfo('SQL error %s at %s' %(str(e),sql),True)
-		finally:
-			self.stopConnection()
-			
-		
 	def getTableFromLayer(self,layer):
 		# dbname='D:/test_smartgreen\\aaaa_DATA.sqlite' table="soils" (geom) sql=
 		marker = 'table="'
@@ -917,18 +822,6 @@ class SQLiteDriver(QObject):
 		toLayer.updateExtents()
 		toLayer.triggerRepaint()
 		
-	def importFromDB(self,fromDB,tableName):
-		try:
-			self.startConnection()
-			sql = "ATTACH DATABASE '%s' AS other; INSERT INTO %s SELECT * FROM %s;"%(fromDB,tableName,'other'+'.'+tableName)
-			self.progress.setInfo('SQL: %s' %(sql),False)
-			self.cur.executescript(sql)
-			self.conn.commit()
-		except Exception as e:
-			self.progress.setInfo('SQL error %s at %s' %(str(e),sql),True)
-		finally:
-			self.stopConnection()
-			
 	def setDefault(self,defaultName,defaultValue, verbose= True):
 		defaultTables = ['defaultprojectmetadata','defaultsimulationparameters','defaultconstants','defaulthydraulicparameters','defaulthydrologicalparameters','defaultdbstructure']
 		for defaultTable in defaultTables:
@@ -1184,24 +1077,6 @@ class SQLiteDriver(QObject):
 			
 		return maxValue
 		
-	def getRowId(self,table, ids, idFld):
-		res = []
-
-		try:
-			for id in ids:
-				self.startConnection()
-				sql = 'SELECT rowid FROM %s WHERE %s = "%s"'%(table,idFld,id)
-				self.cur.execute(sql)
-				data = self.cur.fetchall()
-				for d in data:
-					res.append(int(d[0]))
-		except Exception as e:
-			self.progress.setInfo('SQL error %s at %s' %(str(e),sql),True)
-		finally:
-			self.stopConnection()
-			
-		return res
-		
 	def getUniqueValues(self,fieldName, tableName):
 		res = []
 		fieldSQL = quote_identifier(fieldName)
@@ -1275,65 +1150,6 @@ class SQLiteDriver(QObject):
 				flowRatio.pop(0)
 
 		return {'nodeList':wsNode,'ratioList':wsRatio}
-
-	def getDictFromTable(self,table,keyFld,valueFld):
-		res = {}
-		try:
-			self.startConnection()
-			# sql = "SELECT links.OBJ_ID FROM links WHERE links.NODE_START IN (SELECT nodes.OBJ_ID FROM nodes, links WHERE nodes.OBJ_ID = links.NODE_END);"
-			sql = "SELECT %s,%s FROM %s;" % (keyFld,valueFld,table)
-			self.cur.execute(sql)
-			data = self.cur.fetchall()
-			for d in data:
-				res[d[0]] = d[1]
-
-		except Exception as e:
-			self.progress.setInfo('SQL error %s at %s' % (str(e), sql), True)
-		finally:
-			self.stopConnection()
-
-		return res
-
-	def getAllFollowingLink(self,nodeStart = 'NODE_START',nodeEnd ='NODE_END',downStream = False):
-		if not downStream:
-			nodeStart = 'NODE_END'
-			nodeEnd ='NODE_START'
-			
-		defaultValues = []
-		
-		try:
-			self.startConnection()
-			#sql = "SELECT links.OBJ_ID FROM links WHERE links.NODE_START IN (SELECT nodes.OBJ_ID FROM nodes, links WHERE nodes.OBJ_ID = links.NODE_END);"
-			sql = "SELECT links.OBJ_ID FROM links WHERE links.%s IN (SELECT nodes.OBJ_ID FROM nodes, links WHERE nodes.OBJ_ID = links.%s);"%(nodeEnd,nodeStart)
-			self.cur.execute(sql)
-			data = self.cur.fetchall()
-			for d in data:
-				defaultValues.append(d[0])
-				
-		except Exception as e:
-			self.progress.setInfo('SQL error %s at %s' %(str(e),sql),True)
-		finally:
-			self.stopConnection()
-		
-		return defaultValues
-		
-	def getFollowingLink(self,nodeId,nodeFld):
-		defaultValues = []
-		try:
-			self.startConnection()
-			#sql = "SELECT links.OBJ_ID FROM links WHERE links.NODE_START IN (SELECT nodes.OBJ_ID FROM nodes, links WHERE nodes.OBJ_ID = links.NODE_END);"
-			sql = "SELECT links.OBJ_ID FROM links WHERE links.%s = '%s';"%(nodeFld,nodeId)
-			self.cur.execute(sql)
-			data = self.cur.fetchall()
-			for d in data:
-				defaultValues.append(d[0])
-				
-		except Exception as e:
-			self.progress.setInfo('SQL error %s at %s' %(str(e),sql),True)
-		finally:
-			self.stopConnection()
-		
-		return defaultValues
 
 	def getMinMaxYear(self, tNameList, fName):
 		minTime = ''

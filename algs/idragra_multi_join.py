@@ -42,7 +42,6 @@ from qgis.core import (QgsProcessing,
 					   QgsField,
 					   QgsFeature)
 import os
-from ..tools.import_from_csv import *
 
 class IdragraMultiJoin(QgsProcessingAlgorithm):
 	"""

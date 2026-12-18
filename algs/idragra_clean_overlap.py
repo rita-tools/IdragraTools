@@ -40,7 +40,6 @@ from qgis.core import (QgsProcessing,
 					   QgsField,
 					   QgsFeature, QgsGeometry)
 import os
-from ..tools.import_from_csv import *
 
 class IdragraCleanOverlap(QgsProcessingAlgorithm):
 	"""

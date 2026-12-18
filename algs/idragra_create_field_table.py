@@ -44,7 +44,6 @@ from qgis.core import (QgsProcessing,
 import numpy as np
 import os
 from ..tools.make_weight_matrix import makeWeightMatrix_WW
-from ..tools.import_from_csv import *
 
 class IdragraCreateFieldTable(QgsProcessingAlgorithm):
 	"""

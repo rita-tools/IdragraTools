@@ -41,7 +41,6 @@ from qgis.core import (QgsProcessing,
 					   QgsProcessingParameterExtent)
 import processing
 import os
-from ..tools.import_from_csv import *
 from ..tools.compact_dataset import getRasterInfos
 from ..tools.suppress_child_feedback import SuppressChildFeedback
 
