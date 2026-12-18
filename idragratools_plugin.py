@@ -491,63 +491,63 @@ class IdrAgraTools():
                 self.tr('The active project database is:\n%s') % os.path.basename(dbPath))
 
     def initGui(self):
-        # add Main Menu
+
+        # Start
         self.mainMenu = self._addmenu(self.iface.mainWindow().menuBar(), 'IdrAgraTools', 'IdrAgraTools')
         self.dbMenu = self._addmenu(self.mainMenu, 'Database', self.tr('Start'),True)
         self._addmenuitem(self.dbMenu, 'LoadDB', self.tr('Open'), self.openDB, True)
         self._addmenuitem(self.dbMenu, 'NewDB', self.tr('New'), self.newDB, True)
         self.mainMenu.addMenu(self.dbMenu)
 
+        # Weather
         self.weatherMenu = self._addmenu(self.mainMenu, 'Weather', self.tr('Weather'), False)
-        self._addmenuitem(self.weatherMenu, 'ImportWeatherStations', self.tr('Import weather stations'), self.importWeatherStations,
-                          False)
-        # self._addmenuitem(self.weatherMenu, 'ImportWeightMap', self.tr('Import weight map'),
-        #                   self.importWeightMap,
-        #                   False)
+        self._addmenuitem(self.weatherMenu, 'ImportWeatherStations', self.tr('Import weather stations'),
+                          self.importWeatherStations, False)
         self._addmenuitem(self.weatherMenu, 'ImportMeteoData', self.tr('Import meteo data'), self.importMeteoData, False)
-
         self.mainMenu.addMenu(self.weatherMenu)
 
-
+        # Soil
         self.soilMenu = self._addmenu(self.mainMenu, 'Soil', self.tr('Soil'), False)
         self._addmenuitem(self.soilMenu, 'ImportSoilMap', self.tr('Import soil map'), self.importSoilMap, False)
         self._addmenuitem(self.soilMenu, 'ImportSoilProfiles', self.tr('Import soil profiles'), self.importSoilProfiles, False)
-
         self.mainMenu.addMenu(self.soilMenu)
 
+        # Landuse
         self.landuseMenu = self._addmenu(self.mainMenu, 'LandUse', self.tr('Land use'), False)
         self._addmenuitem(self.landuseMenu, 'ImportLandUseMap', self.tr('Import land-use maps'), self.importLandUseMap, False)
         self._addmenuitem(self.landuseMenu, 'ConfigureLandUse', self.tr('Configure land-use classes'),
                           self.configureLandUseClasses, False)
-
         self.mainMenu.addMenu(self.landuseMenu)
 
+        # Irrigation methods & network
         self.irrigationMenu = self._addmenu(self.mainMenu, 'Irrigation', self.tr('Irrigation'), False)
         self._addmenuitem(self.irrigationMenu, 'importIrrMethMap', self.tr('Import irrigation-method maps'),
                           self.importIrrMethMap, False)
         self._addmenuitem(self.irrigationMenu, 'ImportIrrigationMethods', self.tr('Configure irrigation methods'),
                           self.importIrrigationMethods, False)
-        self._addmenuitem(self.irrigationMenu, 'ImportWaterDistrictMap', self.tr('Import irrigation units map'), self.importWaterDistrictMap, False)
-
+        self._addmenuitem(self.irrigationMenu, 'ImportWaterDistrictMap', self.tr('Import irrigation units map'),
+                          self.importWaterDistrictMap, False)
         self._addmenuitem(self.irrigationMenu, 'ImportNodeMap', self.tr('Import node map'),  self.importNodes, False)
         self._addmenuitem(self.irrigationMenu, 'ImportLinkMap', self.tr('Import link map'), self.importLinks, False)
         self._addmenuitem(self.irrigationMenu, 'ImportDischargeData', self.tr('Import discharge data'), self.importDischargeData, False)
-
         self.mainMenu.addMenu(self.irrigationMenu)
 
         self.elevationMenu = self._addmenu(self.mainMenu, 'Elevation', self.tr('Elevation'), False)
         self._addmenuitem(self.elevationMenu, 'SetDTM', self.tr('Set/edit elevation'), self.setElevation, False)
         self.mainMenu.addMenu(self.elevationMenu)
 
+        # Water table
         self.wtMenu = self._addmenu(self.mainMenu, 'WaterTable', self.tr('Ground water'), False)
         self._addmenuitem(self.wtMenu, 'SetWT', self.tr('Set/edit water table'), self.setWaterTable, False)
         self.mainMenu.addMenu(self.wtMenu)
 
+        # Domain
         self.cptMenu = self._addmenu(self.mainMenu, 'Domain', self.tr('Domain'), False)
         self._addmenuitem(self.cptMenu, 'ImportDomain', self.tr('Import domain'), self.importDomainMap, False)
         self._addmenuitem(self.cptMenu, 'CreateDomain', self.tr('Create domain'), self.createDomainMap, False)
         self.mainMenu.addMenu(self.cptMenu)
 
+        # Exporter & runner
         self.simulationMenu = self._addmenu(self.mainMenu, 'Simulation', self.tr('IdrAgra'), False)
         self._addmenuitem(self.simulationMenu, 'RunAll', self.tr('Run all'), self.runAll, False)
         self.simulationMenu.addSeparator()
@@ -570,45 +570,35 @@ class IdrAgraTools():
                           lambda: self.runAsThread(self.runIdrAgra), False)
         self.mainMenu.addMenu(self.simulationMenu)
 
+        # Reports
         self.reportMenu = self._addmenu(self.mainMenu, 'GenerateReport', self.tr('Report for'), False)
-
         self._addmenuitem(self.reportMenu, 'GenerateReport0', self.tr('Simulation inputs overview'),
                           lambda: self.runAsThread(self.generateReport, self.showReportExplorer, repIndex=0),
                           False)
-
         self._addmenuitem(self.reportMenu, 'GenerateReport1', self.tr('Annual outputs totals'),
                           lambda: self.runAsThread(self.generateReport, self.showReportExplorer, repIndex=1),
                           False)
-
         self._addmenuitem(self.reportMenu, 'GenerateReport2', self.tr('Irrigation units outputs'),
                           lambda: self.runAsThread(self.generateReport, self.showReportExplorer, repIndex=2),
                           False)
-
         self.mainMenu.addMenu(self.reportMenu)
 
+        # Analysis
         self.analysisMenu = self._addmenu(self.mainMenu, 'Analysis', self.tr('Analysis'), False)
-
         self._addmenuitem(self.analysisMenu, 'DischargeToNode', self.tr('Node water demand'),
                           lambda: self.runAsThread(self.computeNodeDischarge,
                                                   lambda: self.loadLayer(tableNames={'node_disc'})), False)
         self._addmenuitem(self.analysisMenu, 'GroupedStats', self.tr('Analyze simulation outputs'),
                           self.analyzeSimulationOutputs, False)
-        self._addmenuitem(self.analysisMenu, 'ManageTimeSerie', self.tr('Explore timeseries'), self.manageTimeSerie,
-                          False)
-
-
-
-
+        self._addmenuitem(self.analysisMenu, 'ManageTimeSeries', self.tr('Explore timeseries'), self.manageTimeSeries, False)
         self.mainMenu.addMenu(self.analysisMenu)
 
+        # Advanced
         self.advancedMenu = self._addmenu(self.mainMenu, 'Advanced', self.tr('Advanced'), True)
         self._addmenuitem(self.advancedMenu, 'Options', self.tr('Specify IdrAgra executable...'),
                           self.setIdragraExecutable, True)
         self._addmenuitem(self.advancedMenu, 'LocateProjectDatabase', self.tr('Locate project database...'),
                           self.locateProjectDatabase, True)
-        #self._addmenuitem(self.advancedMenu, 'Test', self.tr('test'), lambda: self.runAsThread(self.test),True)
-        #self._addmenuitem(self.advancedMenu, 'testexport', self.tr('Test esport'), self.createImageMap, True)
-
         self.mainMenu.addMenu(self.advancedMenu)
 
         # add to the QGIS GUI
