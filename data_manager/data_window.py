@@ -29,21 +29,20 @@ __revision__ = '$Format:%H$'
 
 from datetime import datetime
 from qgis.PyQt.QtCore import Qt
+from qgis.PyQt.QtGui import QStandardItem, QStandardItemModel
 from qgis.PyQt.QtWidgets import QMdiSubWindow, QTableView
-from qgis.PyQt import QtSql
 from data_manager.chart_widget import ChartWidget
 
 class DataWindow(QMdiSubWindow):
-    def __init__(self, parent=None, title='', dbPath='', sql=''):
+    def __init__(self, parent=None, title='', headers=None, rows=None):
         QMdiSubWindow.__init__(self, parent)
         self.setWindowTitle(title)
-        # connect to db
-        db = QtSql.QSqlDatabase.addDatabase('QSQLITE')
-        db.setDatabaseName(dbPath)
-
-        model = QtSql.QSqlTableModel()  # <--- NECESSARY TO RUN QUERY WITH  QSqlQueryModel?!?!
-        self.dataModel = QtSql.QSqlQueryModel()  # <-- USED BY TABLE VIEW ...
-        self.dataModel.setQuery(sql)
+        self.dataModel = QStandardItemModel(self)
+        self.dataModel.setHorizontalHeaderLabels(headers or [])
+        for row in rows or []:
+            self.dataModel.appendRow([
+                QStandardItem('' if value is None else str(value)) for value in row
+            ])
 
         self.CHART = None
         self.TV = None
@@ -67,18 +66,12 @@ class DataWindow(QMdiSubWindow):
             textData.append(sep.join(textRow))
 
         textData = '\n'.join(textData)
-        f = None
-        res = ''
         try:
-            f = open(fileName, 'w')
-            f.write(textData)
+            with open(fileName, 'w', encoding='utf-8', newline='') as destination:
+                destination.write(textData)
         except Exception as e:
-            # do nothing
-            res = str(e)
-        finally:
-            f.close()
-
-        return res
+            return str(e)
+        return ''
 
     def updateWinList(self, winList):
         if self.CHART:
@@ -94,10 +87,6 @@ class DataWindow(QMdiSubWindow):
         self.CHART = ChartWidget(self, '',advanced = True, digits = True)
         self.CHART.resize(int(0.9 * self.geometry().width()), self.geometry().height())
         self.CHART.setAxis(111, False)
-
-        # get all data from query
-        while (self.dataModel.canFetchMore()):
-            self.dataModel.fetchMore()
 
         # print('plotConf: %s'%plotConf)
         for c, conf in enumerate(plotConf):

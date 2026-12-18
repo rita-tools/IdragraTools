@@ -45,19 +45,20 @@ from datetime import datetime
 # ~ print('uiFilePath: %s'%uiFilePath)
 # ~ FormClass = uic.loadUiType(uiFilePath)[0]
 
-class ImportData(QDialog):
+class ComparisonSeriesDialog(QDialog):
     closed = pyqtSignal()
     VARLIST = {}
     WSLIST = {}
 
-    def __init__(self, parent=None, varName='',settings = None):
+    def __init__(self, parent=None, settings=None):
         QDialog.__init__(self, parent)
         # Set up the user interface from Designer.
         uiFilePath = os.path.abspath(os.path.join(os.path.dirname(__file__), 'import_data.ui'))
         uic.loadUi(uiFilePath, self)
-        self.setWindowTitle(self.tr('Import data in %s' % varName))
+        self.setWindowTitle(self.tr('Add comparison series from CSV'))
 
         self.TABLE_PREVIEW.setHorizontalHeaderLabels([self.tr('Timestamp'), self.tr('Value')])
+        self.SELFILE_LBL.setText(self.tr('Comparison CSV'))
 
         # connect file browser
         self.SELFILE_BTN.clicked.connect(self.setInputFile)
@@ -92,7 +93,7 @@ class ImportData(QDialog):
         if filePath != '':
             self.SELFILE_TXT.setText(filePath)
 
-    def setPreview(self, dummy):
+    def setPreview(self, dummy=None):
         # get all settings
         filePath = self.SELFILE_TXT.text()
         timeFldIdx = self.TC_SB.value() - 1
@@ -108,36 +109,14 @@ class ImportData(QDialog):
 
         # open file
         try:
-            in_file = open(filePath, "r")
-            i = 0
-            v = 0
-            while v <= 15:
-                in_line = in_file.readline()
-                if i >= skip:
-                    # process the line
-                    in_line = in_line[:-1]
-                    data = in_line.split(column_sep)
-                    timestamp = '?!#'
-                    value = '?!#'
-                    try:
-                        timestamp = datetime.strptime(data[timeFldIdx], timeFormat)
-                    except Exception as e:
-                        self.previewError = True
-                        if len(data) > timeFldIdx:
-                            timestamp += data[timeFldIdx]
-                    try:
-                        value = float(data[valueFldIdx])
-                    except:
-                        self.previewError = True
-                        if len(data) > valueFldIdx:
-                            value += data[valueFldIdx]
-                    # add to table
-                    self.TABLE_PREVIEW.insertRow(self.TABLE_PREVIEW.rowCount())
-                    self.TABLE_PREVIEW.setItem(self.TABLE_PREVIEW.rowCount() - 1, 0, QTableWidgetItem(timestamp.strftime('%Y-%m-%d')))
-                    self.TABLE_PREVIEW.setItem(self.TABLE_PREVIEW.rowCount() - 1, 1, QTableWidgetItem(str(value)))
-                    v += 1
-
-                i += 1
+            from ..timeseries_data import read_comparison_csv
+            values = read_comparison_csv(
+                filePath, timeFldIdx, valueFldIdx, skip, timeFormat, column_sep
+            )
+            for timestamp, value in list(values.items())[:16]:
+                self.TABLE_PREVIEW.insertRow(self.TABLE_PREVIEW.rowCount())
+                self.TABLE_PREVIEW.setItem(self.TABLE_PREVIEW.rowCount() - 1, 0, QTableWidgetItem(timestamp))
+                self.TABLE_PREVIEW.setItem(self.TABLE_PREVIEW.rowCount() - 1, 1, QTableWidgetItem(str(value)))
         except Exception as e:
             self.previewError = True
             print('exception',str(e))
@@ -148,12 +127,6 @@ class ImportData(QDialog):
         else:
             self.MSG_LBL.setText(self.tr('Text file is ready to be imported'))
             self.buttonBox.button(QDialogButtonBox.Ok).setEnabled(True)
-
-    def setVariableList(self):
-        pass
-
-    def setWsList(self):
-        pass
 
     def getData(self):
         # get output file
