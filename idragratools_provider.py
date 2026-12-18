@@ -41,7 +41,6 @@ from .algs.idragra_import_from_existing_db import IdragraImportFromExistingDB
 from .algs.idragra_raster_quality import IdragraRasterQuality
 from .algs.idragra_annual_stats import IdragraAnnualStats
 from .algs.idragra_import_crop_par import IdragraImportCropPar
-from .algs.idragra_bulk_import_timeserie import IdragraBulkImportTimeserie
 from .algs.idragra_calc_waterdepth import IdragraCalcWaterDepth
 from .algs.idragra_rasterize_time_map import IdragraRasterizeTimeMap
 from .algs.idragra_rasterize_map import IdragraRasterizeMap
@@ -91,7 +90,6 @@ class IdrAgraToolsProvider(QgsProcessingProvider):
 						IdragraRasterizeMap(),
 						IdragraRasterizeTimeMap(),
 						IdragraCalcWaterDepth(),
-						IdragraBulkImportTimeserie(),
 						IdragraImportCropPar(),
 						IdragraAnnualStats(),
 						IdragraRasterQuality(),

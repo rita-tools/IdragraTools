@@ -46,7 +46,6 @@ from .forms.report_view import ReportDialog
 from .tools.show_message import showInfoMessageBox, showCriticalMessageBox
 from .tools.network_analyst import NetworkAnalyst
 from .data_manager.chart_widget import ChartWidget
-from .tools.gis_grid import GisGrid
 from .tools.iface_progress import IfaceProgress
 from .tools.my_progress import MyProgress
 from .forms.manage_rasters_dialog import ManageRastersDialog
@@ -592,8 +591,6 @@ class IdrAgraTools():
         self.mainMenu.addMenu(self.reportMenu)
 
         self.analysisMenu = self._addmenu(self.mainMenu, 'Analysis', self.tr('Analysis'), False)
-        #self._addmenuitem(self.analysisMenu, 'ImportControlPointsResults', self.tr('Import control points results'),
-        #                  lambda: self.runAsThread(self.importControlPointsResults), False)
 
         self._addmenuitem(self.analysisMenu, 'DischargeToNode', self.tr('Node water demand'),
                           lambda: self.runAsThread(self.computeNodeDischarge,
@@ -2745,79 +2742,6 @@ class IdrAgraTools():
         return int(r), int(c)
 
 
-
-    def importControlPointsResults(self, progress=None):
-        if not progress:
-            from .tools.my_progress import MyProgress
-            progress = MyProgress()
-
-        progress.pushInfo(self.tr('Note that it will refer to current simulation settings'))
-
-
-        rasterExt = returnExtent(self.SIMDIC['EXTENT'])
-        cellDim = self.SIMDIC['CELLSIZE']
-        # calculate extension
-        xllcorner = rasterExt.xMinimum()
-        # yllcorner = extension.yMinimum()
-        yurcorner = rasterExt.yMaximum()
-        h = rasterExt.height()
-        w = rasterExt.width()
-
-        nrows = round(h / cellDim)
-        ncols = round(w / cellDim)
-
-        xurcorner = xllcorner + ncols * cellDim
-        # yurcorner = yllcorner+nrows*outputCellSize
-        yllcorner = yurcorner - nrows * cellDim
-
-        newExt = QgsRectangle(xllcorner, yllcorner, xurcorner, yurcorner)
-
-        # make a grid object
-        self.aGrid = GisGrid()
-        self.aGrid.fitToExtent(newExt, cellDim, cellDim)
-
-        #print('aGrid',self.aGrid)
-        # get CO layer
-        self.vectorLay = self.getVectorLayerByName('idr_control_points')
-
-        #print('vectorLay', self.vectorLay)
-        varList = list(self.CPVARNAME.keys())
-        #print('varList', varList)
-        numYear = len(self.SIMDIC['YEARS'])
-        #print('numYear',numYear)
-
-        # use
-        from .algs.idragra_bulk_import_timeserie import IdragraBulkImportTimeserie
-        self.alg = IdragraBulkImportTimeserie()
-        self.alg.DBM = self.DBM
-
-        for feature in self.vectorLay.getFeatures():
-            id = feature['id']
-            progress.pushInfo(self.tr('Processing control point %s - %s')%(id,feature['name']))
-            x = feature.geometry().asMultiPoint()[0].x()
-            y = feature.geometry().asMultiPoint()[0].y()
-            c, r = self.aGrid.coordToCell(x, y)
-            #print('c', c,'r',r)
-            c += 1
-            r += 1
-
-            for n, y in enumerate(self.SIMDIC['YEARS']):
-                progress.setPercentage(100.0 * n / numYear)
-                #print('y', y)
-
-                # get r and c from
-                filePath = os.path.join(os.path.join(self.SIMDIC['OUTPUTPATH'],
-                                                     self.SIMDIC['OUTPUTFOLDER'],
-                                                     '%s_cell_%s_%s.csv' % (y,r,c)))
-                #print('filePath',filePath)
-                if os.path.exists(filePath):
-                    for i, var in enumerate(varList):
-                        # import data from csv using sqlite query
-                        self.alg.importDataFromCSV(filename=filePath, tablename=var, timeFldIdx=0,
-                                               valueFldIdx=i + 1, sensorId=id, skip=1,
-                                               timeFormat='%Y%j', column_sep=';', progress=progress, year=y)
-                else:
-                    progress.reportError(self.tr('Unable to find %s')%filePath,False)
 
     def computeNodeDischarge(self, progress=None):
         destTable = 'node_disc'
