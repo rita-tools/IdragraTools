@@ -49,7 +49,7 @@ class ManageRastersDialog(QMainWindow):
 		# Set up the user interface from Designer.
 		uiFilePath = os.path.abspath(os.path.join(os.path.dirname(__file__), 'manage_rasters_dialog.ui'))
 		uic.loadUi(uiFilePath, self)
-		self.setWindowTitle('IdragraTools')
+		self.setWindowTitle('IdrAgraTools')
 
 		# set global variables
 		self.assignTime = assignTime

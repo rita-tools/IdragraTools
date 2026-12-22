@@ -29,8 +29,8 @@ __copyright__ = '(C) 2020 by Enrico A. Chiaradia'
 __revision__ = '$Format:%H$'
 
 from qgis.PyQt.QtWidgets import *
-from IdragraTools.layerforms.utils import *
-from IdragraTools.tools.array_table_model import ArrayTableModel
+from IdrAgraTools.layerforms.utils import *
+from IdrAgraTools.tools.array_table_model import ArrayTableModel
 
 def formOpen(dialog,layerid,featureid):
 	global myDialog
@@ -59,7 +59,7 @@ def formOpen(dialog,layerid,featureid):
 
 	
 def showEditDialog():
-	tr = qgis.utils.plugins['IdragraTools'].tr
+	tr = qgis.utils.plugins['IdrAgraTools'].tr
 	# extract data
 	t = parseString(irrTimeLE.text(),' ',toSpecialInt)
 	if len(t) ==0: t = list(range(1,25))
@@ -71,7 +71,7 @@ def showEditDialog():
 	data = list(map(list, data))
 	header = [tr('Hour'),tr('Fraction')]
 	# make a dialog
-	from IdragraTools.layerforms.table_dialog import TableDialog
+	from IdrAgraTools.layerforms.table_dialog import TableDialog
 	dlg = TableDialog(parent=myDialog,title = 'View/edit table')
 	# make the model with data
 	global aModel

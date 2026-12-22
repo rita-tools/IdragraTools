@@ -167,12 +167,12 @@ class IdragraGroupStats(QgsProcessingAlgorithm):
 		Here we define the inputs and output of the algorithm, along
 		with some other properties.
 		"""
-		self.STEPNAME = qgis.utils.plugins['IdragraTools'].STEPNAME
-		self.GROUPBY =  qgis.utils.plugins['IdragraTools'].GROUPBY
+		self.STEPNAME = qgis.utils.plugins['IdrAgraTools'].STEPNAME
+		self.GROUPBY =  qgis.utils.plugins['IdrAgraTools'].GROUPBY
 
-		self.AGGRFUNCTIONS = qgis.utils.plugins['IdragraTools'].AGGRFUNCTIONS
+		self.AGGRFUNCTIONS = qgis.utils.plugins['IdrAgraTools'].AGGRFUNCTIONS
 
-		self.TIMESTEP = qgis.utils.plugins['IdragraTools'].TIMESTEP
+		self.TIMESTEP = qgis.utils.plugins['IdrAgraTools'].TIMESTEP
 
 		#### PARAMETERS ####
 
@@ -218,7 +218,7 @@ class IdragraGroupStats(QgsProcessingAlgorithm):
 		self.FEEDBACK = feedback
 		# get params
 		idragraFile = self.parameterAsFile(parameters, self.IDRAGRAFILE, context)
-		store = qgis.utils.plugins['IdragraTools'].simulationResultStore(idragraFile)
+		store = qgis.utils.plugins['IdrAgraTools'].simulationResultStore(idragraFile)
 
 		aggrLay = self.parameterAsVectorLayer(parameters, self.AGGRLAY, context)
 
@@ -322,7 +322,7 @@ class IdragraGroupStats(QgsProcessingAlgorithm):
 			varToUse, temporalAggregation, temporalDays, feedback)
 		fileList = []
 		referencePath = store.discover(varToUse)[0][1]
-		artifacts = qgis.utils.plugins['IdragraTools'].simulationResultArtifacts()
+		artifacts = qgis.utils.plugins['IdrAgraTools'].simulationResultArtifacts()
 		for periodIndex, period in enumerate(periods):
 			path = period.get('path')
 			if path is None:

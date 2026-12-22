@@ -45,7 +45,7 @@ class ImportRasterDialog(QMainWindow):
 		# Set up the user interface from Designer.
 		uiFilePath = os.path.abspath(os.path.join(os.path.dirname(__file__), 'import_raster_dialog.ui'))
 		uic.loadUi(uiFilePath, self)
-		self.setWindowTitle('IdragraTools')
+		self.setWindowTitle('IdrAgraTools')
 
 		self.RASTERPATH_TE.setFilter(QgsProviderRegistry.instance().fileRasterFilters())
 

@@ -146,12 +146,12 @@ class IdragraAnnualStats(QgsProcessingAlgorithm):
 		Here we define the inputs and output of the algorithm, along
 		with some other properties.
 		"""
-		self.ANNUALVARS = qgis.utils.plugins['IdragraTools'].ANNUALVARS
+		self.ANNUALVARS = qgis.utils.plugins['IdrAgraTools'].ANNUALVARS
 
-		self.GROUPBYRASTER =  qgis.utils.plugins['IdragraTools'].GROUPBYRASTER
-		self.AGGRFUNCTIONS = qgis.utils.plugins['IdragraTools'].AGGRFUNCTIONS
+		self.GROUPBYRASTER =  qgis.utils.plugins['IdrAgraTools'].GROUPBYRASTER
+		self.AGGRFUNCTIONS = qgis.utils.plugins['IdrAgraTools'].AGGRFUNCTIONS
 
-		self.TIMESTEP = qgis.utils.plugins['IdragraTools'].TIMESTEP
+		self.TIMESTEP = qgis.utils.plugins['IdrAgraTools'].TIMESTEP
 
 		#### PARAMETERS ####
 

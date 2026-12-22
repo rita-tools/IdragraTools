@@ -145,7 +145,7 @@ class IdragraImportFromExistingDB(QgsProcessingAlgorithm):
 		Here we define the inputs and output of the algorithm, along
 		with some other properties.
 		"""
-		self.ASSETSDICT = qgis.utils.plugins['IdragraTools'].LYRNAME
+		self.ASSETSDICT = qgis.utils.plugins['IdrAgraTools'].LYRNAME
 		#self.ASSETSDICT['elevation'] =self.tr('Elevation')
 		#self.ASSETSDICT['watertable'] = self.tr('Water table')
 

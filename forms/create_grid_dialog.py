@@ -41,7 +41,7 @@ class CreateGridDialog(QDialog):
 	VARLIST = {}
 	FUNLIST = {}
 	
-	def __init__(self, parent=None, title = 'IdragraTools'):
+	def __init__(self, parent=None, title = 'IdrAgraTools'):
 		QDialog.__init__(self, parent.mainWindow())
 		# Set up the user interface from Designer.
 		uiFilePath = os.path.abspath(os.path.join(os.path.dirname(__file__), 'create_grid_dialog.ui'))

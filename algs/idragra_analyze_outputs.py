@@ -82,7 +82,7 @@ class IdragraAnalyzeOutputs(QgsProcessingAlgorithm):
 			'simulations. A temporal spatial layer can optionally be created.')
 
 	def initAlgorithm(self, config=None):
-		plugin = qgis.utils.plugins['IdragraTools']
+		plugin = qgis.utils.plugins['IdrAgraTools']
 		self.STEPNAME = plugin.STEPNAME
 		self.AGGRFUNCTIONS = plugin.AGGRFUNCTIONS
 
@@ -135,10 +135,10 @@ class IdragraAnalyzeOutputs(QgsProcessingAlgorithm):
 		return self._analyzeGrid(parameters, context, feedback)
 
 	def _resultStore(self, idragraFile):
-		return qgis.utils.plugins['IdragraTools'].simulationResultStore(idragraFile)
+		return qgis.utils.plugins['IdrAgraTools'].simulationResultStore(idragraFile)
 
 	def _artifacts(self):
-		return qgis.utils.plugins['IdragraTools'].simulationResultArtifacts()
+		return qgis.utils.plugins['IdrAgraTools'].simulationResultArtifacts()
 
 	@staticmethod
 	def _periodMetadata(periods):

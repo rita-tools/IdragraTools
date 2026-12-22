@@ -138,7 +138,7 @@ class IdragraReportOverview(QgsProcessingAlgorithm):
 		with some other properties.
 		"""
 		#### PARAMETERS ####
-		self.REPORT_TYPES =  qgis.utils.plugins['IdragraTools'].REPORT_TYPES
+		self.REPORT_TYPES =  qgis.utils.plugins['IdrAgraTools'].REPORT_TYPES
 
 		self.addParameter(QgsProcessingParameterFile(self.SIM_FOLDER, self.tr('IdrAgra simulation folder'),
 													  QgsProcessingParameterFile.Behavior.Folder,'','',False,''))

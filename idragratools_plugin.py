@@ -1136,7 +1136,7 @@ class IdrAgraTools():
         for action in list(actionManager.actions()):
             if ".plotControlPointAction(" in action.command():
                 actionManager.removeAction(action.id())
-        command = "qgis.utils.plugins['IdragraTools'].plotControlPointAction([% $id %])"
+        command = "qgis.utils.plugins['IdrAgraTools'].plotControlPointAction([% $id %])"
         action = QgsAction(
             Qgis.AttributeActionType.GenericPython, label, command, '',
             False, label, {'Form'})

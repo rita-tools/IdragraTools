@@ -56,7 +56,7 @@ class GroupstatsDialog(QDialog):
 		# Set up the user interface from Designer.
 		uiFilePath = os.path.abspath(os.path.join(os.path.dirname(__file__), 'groupstats_dialog.ui'))
 		uic.loadUi(uiFilePath, self)
-		self.setWindowTitle('IdragraTools')
+		self.setWindowTitle('IdrAgraTools')
 
 		self.VARDICT = varDict
 		self.FUNDICT = funDict

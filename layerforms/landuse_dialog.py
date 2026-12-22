@@ -32,8 +32,8 @@ from qgis.PyQt.QtCore import *
 from qgis.PyQt.QtGui import *
 from qgis.PyQt.QtWidgets import *
 from qgis.gui import *
-from IdragraTools.qt_compat import QAction
-from IdragraTools.layerforms.utils import *
+from IdrAgraTools.qt_compat import QAction
+from IdrAgraTools.layerforms.utils import *
 
 def formOpen(dialog,layerid,featureid):
 	global myDialog
@@ -43,8 +43,8 @@ def formOpen(dialog,layerid,featureid):
 	global feature
 	feature = featureid
 	
-	tr = qgis.utils.plugins['IdragraTools'].tr
-	getIdNameDict = qgis.utils.plugins['IdragraTools'].getIdNameDict
+	tr = qgis.utils.plugins['IdrAgraTools'].tr
+	getIdNameDict = qgis.utils.plugins['IdrAgraTools'].getIdNameDict
 
 	# prepare a list of widget to enable/disable
 	global objToBeEnabledList
@@ -56,7 +56,7 @@ def formOpen(dialog,layerid,featureid):
 	setEditMode(layer.isEditable())
 		
 	# connect start edit button to setEditMode to get edit tool pressed	
-	#qgis.utils.plugins['IdragraTools'].iface.actionToggleEditing().toggled[bool].connect(setEditMode)
+	#qgis.utils.plugins['IdrAgraTools'].iface.actionToggleEditing().toggled[bool].connect(setEditMode)
 	try:
 		parentForm = myDialog.window() 
 		act = parentForm.findChild(QAction,'mActionToggleEditing')

@@ -8,7 +8,7 @@
 
 [general]
 name=Idragra Tools
-version=1.2.1
+version=1.2.2
 qgisMinimumVersion=3.34.3
 qgisMaximumVersion=3.99
 description=Prepare inputs and visualize outputs for the IdrAgra model
@@ -17,18 +17,18 @@ email=enrico.chiaradia@unimi.it
 
 about=Tools to prepare inputs, run simulations and visualize outputs for IdrAgra. Running simulations requires a separate IdrAgra executable selected under IdrAgraTools > Advanced > Specify IdrAgra executable. The official QGIS repository package does not include that executable; it must be downloaded from <a href="https://github.com/rita-tools/IdrAgra/releases/latest">IdrAgra's GitHub releases page</a>. Tested on Windows with QGIS 3.34.3 and 3.44.15; macOS support is tentative.
 
-tracker=https://github.com/rita-tools/IdragraTools/issues
-repository=https://github.com/rita-tools/IdragraTools
+tracker=https://github.com/rita-tools/IdrAgraTools/issues
+repository=https://github.com/rita-tools/IdrAgraTools
 # End of mandatory metadata
 
 # Recommended items:
 
-changelog=See the release notes at https://github.com/rita-tools/IdragraTools/releases
+changelog=See the release notes at https://github.com/rita-tools/IdrAgraTools/releases
 
 # Tags are comma separated with spaces allowed
 tags=water management, irrigation, water balance, idragra
 
-homepage=https://github.com/rita-tools/IdragraTools
+homepage=https://github.com/rita-tools/IdrAgraTools
 category=Analysis
 icon=icons/idragratools_logo.png
 # experimental flag

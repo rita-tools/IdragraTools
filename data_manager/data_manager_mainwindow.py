@@ -259,7 +259,7 @@ class DataManagerMainwindow(QMainWindow):
         current = self.MDI_AREA.currentSubWindow()
         if not current:
             QMessageBox.information(
-                self, 'IdragraTools', self.tr('Please add a table or plot to the view.'))
+                self, 'IdrAgraTools', self.tr('Please add a table or plot to the view.'))
             return
         settings = QSettings('UNIMI-DISAA', 'IdrAgraTools')
         filename, _ = QFileDialog.getSaveFileName(
@@ -270,7 +270,7 @@ class DataManagerMainwindow(QMainWindow):
         error = current.exportData(filename)
         if error:
             QMessageBox.critical(
-                self, 'IdragraTools', self.tr('An error occurred while exporting data: %s') % error)
+                self, 'IdrAgraTools', self.tr('An error occurred while exporting data: %s') % error)
         else:
             QMessageBox.information(
-                self, 'IdragraTools', self.tr('Data are exported to: %s') % filename)
+                self, 'IdrAgraTools', self.tr('Data are exported to: %s') % filename)
