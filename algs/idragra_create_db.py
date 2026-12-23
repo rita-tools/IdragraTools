@@ -195,7 +195,7 @@ class IdragraCreateDB(QgsProcessingAlgorithm):
 			irrValues = list(irrDict.values())
 			irrValues += ['']  # add option pars
 			sql = "INSERT INTO idr_irrmet_types VALUES (null,'%s');" % ("','".join(irrValues))
-			msg = self.DBM.executeSQL(sql)
+			self.DBM.executeSQL(sql)
 
 		# load soil types
 		self.FEEDBACK.setProgress(30.0)
@@ -221,7 +221,7 @@ class IdragraCreateDB(QgsProcessingAlgorithm):
 			soiluseDict = parseParFile(filename=os.path.join(path2soiluse, f), parSep='=', colSep=' ', feedback=self.FEEDBACK, tr=self.tr)
 			soiluseValues = list(soiluseDict.values())
 			sql = "INSERT INTO idr_soiluses VALUES (null,'%s');" % ("','".join(soiluseValues))
-			msg = self.DBM.executeSQL(sql)
+			self.DBM.executeSQL(sql)
 
 		if (fGeodata == True):
 			# load geometries
@@ -249,7 +249,7 @@ class IdragraCreateDB(QgsProcessingAlgorithm):
 			path2weather = os.path.join(self.plugin_dir, 'sample', 'weather')
 			fileList = os.listdir(path2weather)
 			varList = ['ws_tmax', 'ws_tmin', 'ws_ptot', 'ws_umax', 'ws_umin', 'ws_vmed', 'ws_rgcorr']
-			for c, f in enumerate(fileList):
+			for f in fileList:
 				for i, var in enumerate(varList):
 					self.importDataFromCSV(filename=os.path.join(path2weather, f), tablename=var, timeFldIdx=0,
 										   valueFldIdx=i + 1, sensorId=int(f[:-4]), skip=1, timeFormat='%Y/%m/%d',
@@ -261,15 +261,14 @@ class IdragraCreateDB(QgsProcessingAlgorithm):
 			path2disch = os.path.join(self.plugin_dir, 'sample', 'discharge')
 			fileList = os.listdir(path2disch)
 			varList = ['node_act_disc']
-			for c, f in enumerate(fileList):
+			for f in fileList:
 				for i, var in enumerate(varList):
 					self.importDataFromCSV(filename=os.path.join(path2disch, f), tablename=var, timeFldIdx=0,
 										   valueFldIdx=i + 1, sensorId=int(f[:-4]), skip=1, timeFormat='%d/%m/%Y',
 										   column_sep=';', progress=self.FEEDBACK)
 			self.FEEDBACK.setProgress(100.0)
 
-	def importDataFromCSV(self, filename, tablename, timeFldIdx, valueFldIdx, sensorId, skip, timeFormat, column_sep,
-						  progress, year=''):
+	def importDataFromCSV(self, filename, tablename, timeFldIdx, valueFldIdx, sensorId, skip, timeFormat, column_sep, progress):
 		msg = ''
 		progress.pushInfo(self.tr('INFO: loading %s' % filename))
 		concatValues = []
@@ -287,7 +286,7 @@ class IdragraCreateDB(QgsProcessingAlgorithm):
 					if column_sep != ' ': in_line = in_line.replace(' ', '')
 					# print 'LN %d: %s'%(i,in_line)
 					data = in_line.split(column_sep)
-					timestamp = datetime.strptime(str(year) + data[timeFldIdx], timeFormat)
+					timestamp = datetime.strptime(data[timeFldIdx], timeFormat)
 					value = float(data[valueFldIdx])
 
 					concatValues.append("('" + timestamp.strftime('%Y-%m-%d') + "', '" + str(sensorId) + "', '" + str(value) + "')")
@@ -443,6 +442,3 @@ class IdragraCreateDB(QgsProcessingAlgorithm):
 				raise RuntimeError('Unable to import feature %s: %s' % (i + 1, pr.lastError()))
 
 		self.vlayer.commitChanges()
-
-
-
