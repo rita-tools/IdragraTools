@@ -37,7 +37,6 @@ from qgis.core import (QgsProcessingFeedback,
 					   QgsProcessingParameterBoolean)
 import os
 
-#from tools.add_features_from_csv import addFeaturesFromCSV
 from ..tools.landuse_library import import_crops, read_crop_file
 
 class IdragraImportCropPar(QgsProcessingAlgorithm):

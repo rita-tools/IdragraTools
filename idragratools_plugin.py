@@ -2393,105 +2393,6 @@ class IdrAgraTools():
                 self.tr('Windows could not start IdrAgra. Executable: "%s". Simulation folder: "%s". %s') %
                 (execPath, workingPath, error)) from error
 
-    def readControlPointsParams(self, r, c, yearList=[],varList = []):
-        import pandas as pd
-        df=None
-        finalDF = pd.DataFrame(columns=['timestamp']+varList)
-        msg=''
-        if len(yearList)==0:
-            yearList = self.SIMDIC['YEARS']
-
-        for year in yearList:
-
-            csvFile = os.path.join(self.SIMDIC['OUTPUTPATH'], self.SIMDIC['OUTPUTFOLDER'],
-                                   '%s_cellinfo_%s_%s.csv' % (year, r, c))
-            try:
-                # open csv file as dataframe
-                df = pd.read_csv(csvFile, sep=r'\s*;\s*',names=['pars','value'],
-                                 engine='python',header=0,skiprows=1)
-                res = pd.DataFrame(columns=['timestamp'] + varList)
-                dateList = pd.date_range(datetime.strptime('%s0101' % year, '%Y%m%d'),
-                                         datetime.strptime('%s1231' % year, '%Y%m%d'),
-                                         freq='d').tolist()
-                res['timestamp'] = dateList
-
-                for var in varList:
-                    # find index
-                    idxList = df.index[df['pars'] == var].tolist()
-                    varValue = None
-                    if len(idxList)>0:
-                        varIdx = idxList[0]
-                        varValue = df.iat[varIdx,1]
-
-                    res[var]= [varValue]*len(dateList)
-
-                #finalDF = finalDF.append(res, ignore_index=True) # deprecated
-                finalDF = pd.concat([finalDF, res], ignore_index=True)
-
-            except Exception as e:
-                 msg += str(e)+'\n'
-
-        return finalDF,msg
-
-    def readControlPointsResults(self,r,c,yearList=None,columList = None, fileKind='cell'):
-        import pandas as pd
-        msg = ''
-        if yearList is None:
-            yearList = self.SIMDIC['YEARS']
-
-        finalDF = None
-        for year in yearList:
-            csvFile = os.path.join(self.SIMDIC['OUTPUTPATH'], self.SIMDIC['OUTPUTFOLDER'],
-                                   '%s_%s_%s_%s.csv' % (year, fileKind, r, c))
-
-            try:
-                # open csv file as dataframe
-                df = pd.read_csv(csvFile, sep=r'\s*;\s*',usecols = columList,engine='python')
-                #print('df',year,df)
-                # replace Giulian_date with date
-                df['Giulian_day'] = df['Giulian_day'].apply(lambda x: datetime.strptime(str(year) + str(x), '%Y%j'))
-                if finalDF is None:
-                    finalDF = df
-                else:
-                    #finalDF = finalDF.append(df,ignore_index = True) # deprecated
-                    finalDF = pd.concat([finalDF, df], ignore_index=True)
-
-            except Exception as e:
-                msg += str(e) + '\n'
-
-        return finalDF,msg
-
-    def readControlPointsPhenology(self, r, c, yearList=None, columnList=None):
-        """Read ISO-dated phenology output for a control point."""
-        import pandas as pd
-        msg = ''
-        if yearList is None:
-            yearList = self.SIMDIC['YEARS']
-
-        requestedColumns = None
-        if columnList is not None:
-            requestedColumns = list(columnList)
-            if 'date' not in requestedColumns:
-                requestedColumns.insert(0, 'date')
-
-        finalDF = None
-        for year in yearList:
-            csvFile = os.path.join(
-                self.SIMDIC['OUTPUTPATH'], self.SIMDIC['OUTPUTFOLDER'],
-                '%s_phenology_%s_%s.csv' % (year, r, c))
-            try:
-                df = pd.read_csv(csvFile, sep=r'\s*;\s*',
-                                 usecols=requestedColumns, engine='python')
-                df['date'] = pd.to_datetime(df['date'], format='%Y-%m-%d')
-                if finalDF is None:
-                    finalDF = df
-                else:
-                    finalDF = pd.concat([finalDF, df], ignore_index=True)
-            except Exception as e:
-                msg += str(e) + '\n'
-
-        return finalDF, msg
-
     def getRowCol(self,feature):
         c = -1
         r = -1
@@ -2512,8 +2413,6 @@ class IdrAgraTools():
                     break
 
         return int(r), int(c)
-
-
 
     def computeNodeDischarge(self, progress=None):
         destTable = 'node_disc'

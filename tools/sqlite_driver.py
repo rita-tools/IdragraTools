@@ -522,44 +522,6 @@ class SQLiteDriver(QObject):
 		joinedData = "('"+ joinedData +"')"
 		return joinedData
 		
-	def OLDimportDataFromCSV(self, filename, tablename, timeFldIdx, valueFldIdx, sensorId, skip,timeFormat,column_sep):
-		concatValues = []
-		# oper CSV file
-		in_file = open(filename,"r")
-		i = 0
-		while 1:
-			in_line = in_file.readline()
-			if i>=skip:
-				if len(in_line) == 0:
-					break
-				
-				# process the line
-				in_line = in_line[:-1]
-				#print 'LN %d: %s'%(i,in_line)
-				data = in_line.split(column_sep)
-				timestamp = datetime.strptime(data[timeFldIdx], timeFormat)
-				value = float(data[valueFldIdx])
-				
-				concatValues.append("('"+ timestamp.strftime('%Y-%m-%d')+"', '"+str(sensorId)+"', '"+str(value)+"')")
-			
-			i+=1
-		
-		concatValues = ', '.join(concatValues)
-		# save to table
-		sql = 'BEGIN; '
-		sql += 'REPLACE INTO "%s" (%s) VALUES %s; ' %(tablename,'timestamp,wsname,value',concatValues)
-		sql += 'COMMIT;'
-		
-		try:
-			self.startConnection()
-			self.cur.executescript(sql)
-		except Exception as e:
-			self.progress.setInfo('SQL error %s at %s' %(str(e),sql),True)
-		finally:
-			self.stopConnection()
-
-		
-
 	def getTableFromLayer(self,layer):
 		# dbname='D:/test_smartgreen\\aaaa_DATA.sqlite' table="soils" (geom) sql=
 		marker = 'table="'
