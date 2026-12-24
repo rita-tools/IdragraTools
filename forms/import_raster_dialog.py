@@ -33,7 +33,7 @@ from qgis.PyQt.QtGui import *
 from qgis.PyQt import uic
 from qgis.PyQt.QtWidgets import QMainWindow
 import os
-from qgis.core import QgsProviderRegistry
+from qgis.core import QgsProviderRegistry, QgsRasterLayer
 
 class ImportRasterDialog(QMainWindow):
 	closed = pyqtSignal()
@@ -50,6 +50,8 @@ class ImportRasterDialog(QMainWindow):
 		self.RASTERPATH_TE.setFilter(QgsProviderRegistry.instance().fileRasterFilters())
 
 		self.OUTPUTEXT.setMapCanvas(iface.mapCanvas())
+		self.RASTERPATH_TE.fileChanged.connect(self.setRasterExtent)
+		self.setRasterExtent(self.RASTERPATH_TE.filePath())
 
 		self.DATE_LB.setVisible(setDate)
 		self.DATE_DT.setVisible(setDate)
@@ -79,12 +81,19 @@ class ImportRasterDialog(QMainWindow):
 			self.OUTPUTEXT.setEnabled(False)
 		else:
 			self.OUTPUTEXT.setEnabled(True)
+
+	def setRasterExtent(self, filename):
+		raster = QgsRasterLayer(filename, 'Source raster', 'gdal')
+		if raster.isValid():
+			self.OUTPUTEXT.setOriginalExtent(raster.extent(), raster.crs())
+			self.OUTPUTEXT.setOutputCrs(raster.crs())
+			self.OUTPUTEXT.setOutputExtentFromOriginal()
 	
 	def getData(self):
 		# get selected vars
 		dtmFile = self.RASTERPATH_TE.filePath()
 		dtmExtent = self.OUTPUTEXT.outputExtent()
-		crs = self.OUTPUTEXT.outputCrs().postgisSrid()
+		crs = self.OUTPUTEXT.outputCrs()
 		#print('dtmExtent',dtmExtent)
 		dt = self.DATE_DT.date().toString('yyyyMMdd')
 		importRaster = False

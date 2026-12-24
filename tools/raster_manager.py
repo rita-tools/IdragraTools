@@ -5,8 +5,10 @@ import os
 import sqlite3
 import processing
 from contextlib import closing
-from qgis.core import QgsCoordinateReferenceSystem, QgsRectangle, QgsRasterLayer, QgsRasterBlockFeedback, \
-    QgsRasterFileWriter, QgsRasterPipe, QgsRasterProjector
+from qgis.core import (
+    QgsCoordinateTransform, QgsCsException, QgsProcessingException, QgsProject, QgsRasterLayer,
+    QgsRasterBlockFeedback, QgsRasterFileWriter, QgsRasterPipe, QgsRasterProjector,
+)
 from .sql_utils import quote_identifier
 
 
@@ -57,21 +59,29 @@ def deleteRasterFromDB(tableName, DBM):
     return ''
 
 
-def importRasterInDB(DBM, rasterFileName, tableName, crs=QgsCoordinateReferenceSystem(), extension=QgsRectangle()):
+def importRasterInDB(DBM, rasterFileName, tableName, crs=None, extension=None):
     rasterFilePath = rasterFileName
 
     if DBM is not None:
-        msg = deleteRasterFromDB(tableName, DBM)
-        if msg:
-            raise RuntimeError(msg)
-
         source = QgsRasterLayer(rasterFileName, tableName, 'gdal')
-
+        if not source.isValid():
+            raise RuntimeError('Unable to open the selected raster.')
         sExtent = source.extent()
-        extension = sExtent.intersect(extension)
-
-        if extension.area() == 0:
+        if extension is None or extension.isNull():
             extension = sExtent
+        else:
+            if crs is None or not crs.isValid() or not source.crs().isValid():
+                raise RuntimeError('A valid CRS is required for both the clipping extent and the source raster.')
+            if crs != source.crs():
+                transform = QgsCoordinateTransform(crs, source.crs(), QgsProject.instance())
+                try:
+                    extension = transform.transformBoundingBox(extension)
+                except QgsCsException as error:
+                    raise RuntimeError('Unable to transform the clipping extent to the raster CRS: %s' % error) from error
+            extension = sExtent.intersect(extension)
+            if extension.isEmpty():
+                raise RuntimeError('The selected clipping extent does not overlap the source raster. '
+                                   'Choose another extent or use the full raster extent.')
 
         ulx = extension.xMinimum()
         uly = extension.yMaximum()
@@ -83,9 +93,8 @@ def importRasterInDB(DBM, rasterFileName, tableName, crs=QgsCoordinateReferenceS
         # gdal.GetDriverByName('GPKG').Create(gpkgFile, 1, 1, 1)
         # print('gpkgFile', gpkgFile)
         # first convert file format
-        # TODO: check extension and projection
         algresult = processing.run("gdal:translate",
-                                   {'INPUT': rasterFileName, 'TARGET_CRS': crs, 'NODATA': None,
+                                   {'INPUT': rasterFileName, 'TARGET_CRS': None, 'NODATA': None,
                                     'COPY_SUBDATASETS': False, 'OPTIONS': '', 'EXTRA': extraString, 'DATA_TYPE': 6,
                                     'OUTPUT': 'TEMPORARY_OUTPUT'},
                                    context=None,
@@ -93,6 +102,28 @@ def importRasterInDB(DBM, rasterFileName, tableName, crs=QgsCoordinateReferenceS
                                    is_child_algorithm=False)
 
         source = QgsRasterLayer(algresult['OUTPUT'], tableName, 'gdal')
+        if not source.isValid():
+            raise RuntimeError('Unable to open the clipped raster.')
+
+        soil_map = DBM.getTableAsLayer('idr_soilmap')
+        if soil_map is None or not soil_map.isValid():
+            raise RuntimeError('Unable to read the IdrAgra soil map to determine the grid CRS.')
+        target_crs = soil_map.crs()
+        if not target_crs.isValid() or not source.crs().isValid():
+            raise RuntimeError('A valid CRS is required for the IdrAgra soil map and the source raster.')
+        if source.crs() != target_crs:
+            try:
+                warped = processing.run('gdal:warpreproject', {
+                    'INPUT': source,
+                    'TARGET_CRS': target_crs,
+                    'RESAMPLING': 1,  # Bilinear interpolation for continuous elevation values.
+                    'OUTPUT': 'TEMPORARY_OUTPUT',
+                })
+            except QgsProcessingException as error:
+                raise RuntimeError('Unable to reproject the raster to the IdrAgra grid CRS: %s' % error) from error
+            source = QgsRasterLayer(warped['OUTPUT'], tableName, 'gdal')
+            if not source.isValid() or source.crs() != target_crs:
+                raise RuntimeError('Unable to load the reprojected raster in the IdrAgra grid CRS.')
 
         rfeedback = QgsRasterBlockFeedback()
         gpkgFile = DBM.DBName
@@ -108,12 +139,15 @@ def importRasterInDB(DBM, rasterFileName, tableName, crs=QgsCoordinateReferenceS
                 projector = QgsRasterProjector()
                 projector.setCrs(provider.crs(), provider.crs())
                 if pipe.insert(2, projector) is True:
+                    msg = deleteRasterFromDB(tableName, DBM)
+                    if msg:
+                        raise RuntimeError(msg)
                     # print('provider',provider.xSize(),provider.ySize(),provider.extent(),provider.crs())
                     error = fw.writeRaster(pipe, provider.xSize(), provider.ySize(), provider.extent(),
                                            provider.crs(), rfeedback)
                     if error > 0:
-                        print('err', rfeedback.errors())
-                    # progress.reportError('\n'.join(rfeedback.errors()), True)
+                        details = '\n'.join(rfeedback.errors())
+                        raise RuntimeError(details or 'Unable to write the raster to the GeoPackage.')
                     else:
                         #gpkgFile = relpath(gpkgFile, QgsProject.instance().absolutePath())
                         gpkgFile = os.path.basename(gpkgFile)
