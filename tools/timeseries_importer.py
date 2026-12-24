@@ -4,6 +4,8 @@ import sqlite3
 from collections import defaultdict
 from datetime import datetime
 
+from .sql_utils import quote_identifier
+
 
 SUPPORTED_TABLES = {
     'ws_tmin', 'ws_tmax', 'ws_ptot', 'ws_umin', 'ws_umax',
@@ -149,8 +151,10 @@ def import_jobs(database_path, jobs, overwrite_existing=True):
     try:
         connection.execute('BEGIN')
         for table_name, records in records_by_table.items():
+            # Job destinations were checked against SUPPORTED_TABLES above.
+            table_sql = quote_identifier(table_name)
             table_columns = {
-                row[1] for row in connection.execute('PRAGMA table_info("%s")' % table_name)
+                row[1] for row in connection.execute('PRAGMA table_info(%s)' % table_sql)
             }
             if not {'timestamp', 'wsid', 'recval'}.issubset(table_columns):
                 raise TimeSeriesImportError('Destination table %s has an unexpected structure.' % table_name)
@@ -167,30 +171,30 @@ def import_jobs(database_path, jobs, overwrite_existing=True):
             )
 
             existing = connection.execute(
-                'SELECT COUNT(*) FROM temp._idragra_import AS src '
+                'SELECT COUNT(*) FROM temp._idragra_import AS src '  # nosec B608
                 'WHERE EXISTS ('
-                'SELECT 1 FROM "%s" AS dst '
-                'WHERE dst.timestamp = src.timestamp AND dst.wsid = src.wsid)' % table_name
+                'SELECT 1 FROM %s AS dst '
+                'WHERE dst.timestamp = src.timestamp AND dst.wsid = src.wsid)' % table_sql
             ).fetchone()[0]
 
             if overwrite_existing:
                 connection.execute(
-                    'UPDATE "%s" SET recval = ('
+                    'UPDATE %s SET recval = ('  # nosec B608
                     'SELECT src.recval FROM temp._idragra_import AS src '
-                    'WHERE src.timestamp = "%s".timestamp AND src.wsid = "%s".wsid) '
+                    'WHERE src.timestamp = %s.timestamp AND src.wsid = %s.wsid) '
                     'WHERE EXISTS ('
                     'SELECT 1 FROM temp._idragra_import AS src '
-                    'WHERE src.timestamp = "%s".timestamp AND src.wsid = "%s".wsid)' %
-                    (table_name, table_name, table_name, table_name, table_name)
+                    'WHERE src.timestamp = %s.timestamp AND src.wsid = %s.wsid)' %
+                    (table_sql, table_sql, table_sql, table_sql, table_sql)
                 )
 
             connection.execute(
-                'INSERT INTO "%s" (timestamp, wsid, recval) '
+                'INSERT INTO %s (timestamp, wsid, recval) '  # nosec B608
                 'SELECT src.timestamp, src.wsid, src.recval FROM temp._idragra_import AS src '
                 'WHERE NOT EXISTS ('
-                'SELECT 1 FROM "%s" AS dst '
+                'SELECT 1 FROM %s AS dst '
                 'WHERE dst.timestamp = src.timestamp AND dst.wsid = src.wsid)' %
-                (table_name, table_name)
+                (table_sql, table_sql)
             )
             unique_records = connection.execute('SELECT COUNT(*) FROM temp._idragra_import').fetchone()[0]
             summary[table_name] = {

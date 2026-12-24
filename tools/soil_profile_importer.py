@@ -107,8 +107,9 @@ def import_profiles(database_path, profiles, names, replace_existing=False, crea
             if replace_existing:
                 connection.execute('DELETE FROM idr_soil_profiles WHERE soilid = ?', (soilid,))
             connection.executemany(
-                'INSERT INTO idr_soil_profiles (%s) VALUES (%s)' %
-                (', '.join(PROFILE_FIELDS), ', '.join('?' for _ in PROFILE_FIELDS)), horizons)
+                'INSERT INTO idr_soil_profiles '
+                '(soilid, maxdepth, ksat, theta_fc, theta_wp, theta_r, theta_sat, txtr_code) '
+                'VALUES (?, ?, ?, ?, ?, ?, ?, ?)', horizons)
             summary['profiles'] += 1
             summary['horizons'] += len(horizons)
         connection.commit()

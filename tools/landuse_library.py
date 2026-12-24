@@ -6,6 +6,7 @@ import re
 import sqlite3
 from contextlib import closing
 from collections import Counter
+from .sql_utils import quote_identifier_list
 
 CROP_CURVE_FIELDS = ('gdd', 'kcb', 'lai', 'hc', 'sr', 'cn', 'fc', 'r_stress', 'ky')
 OPTIONAL_CROP_CURVE_FIELDS = CROP_CURVE_FIELDS[5:]
@@ -46,12 +47,11 @@ def ensure_crop_curve_schema(path):
                 if field not in columns:
                     connection.execute('ALTER TABLE idr_crop_types ADD COLUMN "%s" text' % field)
             fields = ('fid', *CROP_CURVE_FIELDS)
-            for row in connection.execute('SELECT %s FROM idr_crop_types' % ', '.join(fields)):
+            for row in connection.execute('SELECT fid, gdd, kcb, lai, hc, sr, cn, fc, r_stress, ky FROM idr_crop_types'):
                 record = dict(zip(fields, row))
                 normalized = normalize_crop_curves(record, 'crop %s' % record['fid'])
                 connection.execute(
-                    'UPDATE idr_crop_types SET %s WHERE fid=?' %
-                    ', '.join('"%s"=?' % field for field in OPTIONAL_CROP_CURVE_FIELDS),
+                    'UPDATE idr_crop_types SET cn=?, fc=?, r_stress=?, ky=? WHERE fid=?',
                     [normalized[field] for field in OPTIONAL_CROP_CURVE_FIELDS] + [record['fid']])
             connection.commit()
         except Exception:
@@ -327,9 +327,10 @@ def import_crops(path, parameters_list):
                 values['adv_opts'] = '\n'.join(filter(None, [parameters.get('adv_opts', ''), *unknown]))
                 values['id'] = identifier
                 columns = list(values)
-                connection.execute('INSERT INTO idr_crop_types (%s) VALUES (%s)' %
-                                   (', '.join('"%s"' % col for col in columns), ', '.join('?' for _ in columns)),
-                                   [values[col] for col in columns])
+                # Column names come from SQLite's schema and are quoted as identifiers.
+                placeholders = ', '.join('?' for _ in columns)
+                sql = 'INSERT INTO idr_crop_types (%s) VALUES (%s)' % (quote_identifier_list(columns), placeholders)  # nosec B608
+                connection.execute(sql, [values[col] for col in columns])
             connection.commit()
             return {'imported': len(parameters_list)}
         except Exception:

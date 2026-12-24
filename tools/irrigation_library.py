@@ -8,6 +8,7 @@ from contextlib import closing
 
 from .landuse_library import connect_database, positive_id
 from .parse_par_file import parseParFile
+from .sql_utils import quote_identifier_list
 
 
 def irrigation_filename(method_id, name, max_name_length=64):
@@ -138,9 +139,10 @@ def import_irrigation_methods(path, records, required_ids=()):
                            if key not in schema and key != 'table']
                 values['adv_opts'] = ';'.join(filter(None, [record.get('adv_opts', ''), *unknown]))
                 columns = list(values)
-                connection.execute('INSERT INTO idr_irrmet_types (%s) VALUES (%s)' %
-                    (', '.join('"%s"' % column for column in columns), ', '.join('?' for _ in columns)),
-                    [values[column] for column in columns])
+                # Column names come from SQLite's schema and are quoted as identifiers.
+                placeholders = ', '.join('?' for _ in columns)
+                sql = 'INSERT INTO idr_irrmet_types (%s) VALUES (%s)' % (quote_identifier_list(columns), placeholders)  # nosec B608
+                connection.execute(sql, [values[column] for column in columns])
             connection.commit()
             return len(records)
         except Exception:
