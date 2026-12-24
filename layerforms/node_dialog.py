@@ -180,7 +180,6 @@ def updateTableValues():
 
 def plotActualDischarge(wsId,name):
     # make a dialog
-    #from IdrAgraTools.layerforms.chart_dialog import ChartDialog
     tr = qgis.utils.plugins['IdrAgraTools'].tr
 
     cw = ChartWidget(myDialog, tr('Measured discharges from %s'%name),False,False)

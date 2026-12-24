@@ -143,16 +143,6 @@ def calcLat():
 							   infoText=tr('This function is not supported in table view'),
 							   detailText=str(e))
 
-def showEditDialog(wsId,name):
-	# make a dialog
-	from IdrAgraTools.layerforms.weather_manager_dialog import WeatherManagerDialog
-	tr = qgis.utils.plugins['IdrAgraTools'].tr
-	dlg = WeatherManagerDialog(myDialog, qgis.utils.plugins['IdrAgraTools'].DBM.DBName,wsId,tr('Data of %s'%name))
-	dlg.resize(0.9*myDialog.geometry().width(),myDialog.geometry().height())
-	# make the model with data
-	dlg.show()
-
-
 def plotMeteoVars(wsId,name):
 	# make a dialog
 	tr = qgis.utils.plugins['IdrAgraTools'].tr
