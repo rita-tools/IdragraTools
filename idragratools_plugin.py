@@ -2336,20 +2336,13 @@ class IdrAgraTools():
                     elif line.startswith('Simulation day'):
                         toks = line.split()
                         try:
-                            perc = float(toks[2]) / 366
-                            year = int(toks[4])
+                            next_perc = float(toks[2]) / 366
+                            next_year = int(toks[4])
                         except:
-                            pass
-                        line = ''
-                    elif line.startswith('progress'):
-                        toks = line.split()
-                        try:
-                            perc = float(toks[1]) / 100
-                        except:
-                            pass
-                        line = ''
-                    else:
-                        line = line
+                            line = self.tr('Unexpected "simulation day" string from IdrAgra: %s') % line
+                        else:
+                            perc, year = next_perc, next_year
+                            line = ''
 
                     if progress:
                         # print('perc',perc)

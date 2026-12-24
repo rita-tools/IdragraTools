@@ -38,7 +38,7 @@ def parseParFile(filename,parSep = '=', colSep=' ', feedback = None,tr=None):
 	#~ if not tr: tr=translate
 	#if feedback: feedback.pushInfo('in parseParFile, processing: %s'%filename)
 	#print('in parseParFile, processing: %s'%filename)
-	lines=[]
+	lines = None
 	encodings = all_encodings()
 	#print('encodings:',encodings)
 	for enc in encodings:
@@ -50,11 +50,11 @@ def parseParFile(filename,parSep = '=', colSep=' ', feedback = None,tr=None):
 				# check if there are not hexadecimal representations of strings caused by erroneous codec selection
 				if r'\x' not in repr(''.join(lines)):
 					break
-		except ValueError:
-			print('test encoding:', enc,'returned value error')
-			pass
-		except Exception:
-			pass
+		except (ValueError, LookupError):
+			# QGIS can list encoding names that Python does not recognize.
+			continue
+	if lines is None:
+		raise UnicodeError('Unable to decode parameter file: %s' % filename)
 
 	parDict = {}
 	tableList = []

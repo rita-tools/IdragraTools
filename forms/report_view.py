@@ -11,7 +11,7 @@ except ImportError:
     REPORT_VIEW_BACKEND = 'webkit'
 
 from qgis.PyQt.QtPrintSupport import QPrinter
-from qgis.PyQt.QtWidgets import QApplication, QMainWindow, QFileDialog
+from qgis.PyQt.QtWidgets import QApplication, QMainWindow, QFileDialog, QMessageBox
 from qgis.PyQt.QtCore import Qt, QUrl, pyqtSignal
 
 from ..qt_compat import QAction
@@ -82,8 +82,14 @@ class ReportDialog(QMainWindow):
                 # delete all files inside
                 files = glob.glob(os.path.join(destImgFolder, '*.*'))
                 for f in files:
-                    try: os.remove(f)
-                    except: pass
+                    try:
+                        os.remove(f)
+                    except FileNotFoundError:
+                        continue
+                    except OSError as error:
+                        QMessageBox.warning(self, self.tr('Report export failed'),
+                                            self.tr('Could not remove stale image %s: %s') % (f, error))
+                        return
 
             # copy all file from source to dest
             for fileToCopy in glob.glob(os.path.join(sourceImgFolder, '*.*')):

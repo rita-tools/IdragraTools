@@ -112,8 +112,8 @@ class ImportParameterLibrary(QDialog):
                 item = read_only_item(filename)
                 try:
                     item.setText(self.read_record(os.path.join(path, filename))['name'])
-                except Exception:
-                    pass  # Report file errors on import, so it can still be unchecked.
+                except Exception as error:
+                    item.setToolTip(self.tr('Could not preview this file: %s') % error)
                 item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
                 item.setCheckState(Qt.Checked)
                 self.records[row] = os.path.join(path, filename)

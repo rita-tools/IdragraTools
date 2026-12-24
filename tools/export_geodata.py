@@ -332,17 +332,17 @@ class Exporter(QObject):
 					delta =  date(year, month, day) - date(year, 1, 1)
 					nOfDays = delta.days+1
 
-					#wtdepthName = os.path.join(outPath,'waterdepth'+var[10:-4]+'.asc') # remove month and day
-					wtdepthName = os.path.join(outPath, 'waterdepth' + str(year)+'_'+ str(nOfDays) + '.asc')  # set year and num of days from the beginning
-					processing.run("idragratools:IdragraCalcWaterDepth", {'DTM': dtm,
-																		  'WATERTABLE': waterTable,
-																		  'EXTENT': extent,
-																		  'CELLSIZE': cellSize,
-																		  'OUTPUT': wtdepthName},
-								   context=None, feedback=self.feedback, is_child_algorithm=False
-								   )
-				except:
-					pass
+				except ValueError:
+					self.feedback.reportError(
+						self.tr('Skipping dated water-depth export for %s because its date is invalid.') % var,
+						False)
+					continue
+
+				wtdepthName = os.path.join(outPath, 'waterdepth%s_%s.asc' % (year, nOfDays))
+				processing.run("idragratools:IdragraCalcWaterDepth", {
+					'DTM': dtm, 'WATERTABLE': waterTable, 'EXTENT': extent,
+					'CELLSIZE': cellSize, 'OUTPUT': wtdepthName,
+				}, context=None, feedback=self.feedback, is_child_algorithm=False)
 
 		if nOfWTdepths==0:
 			self.feedback.reportError(self.tr('No water depths were processed. DTM or water table maps are missing.'),False)

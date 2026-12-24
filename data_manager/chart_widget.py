@@ -367,14 +367,6 @@ class ChartWidget(QWidget):
 	def fixLayout(self):
 		self.figure.tight_layout()
 
-	def addText(self, txt, xpos,ypos,rotAngle = 0.0):
-		#print 'add text %s in (%s,%s)'%(txt,xpos, ypos)
-		try:
-			self.ax.text(xpos, ypos, txt,rotation = rotAngle, rotation_mode	='anchor',ha	= 'center',va	= 'center' )
-			self.canvas.draw()
-		except:
-			pass
-		
 	def updateXLimits(self,event_ax):
 		#print("updated xlims: ", event_ax.get_xlim())
 		left, right = event_ax.get_xlim()
