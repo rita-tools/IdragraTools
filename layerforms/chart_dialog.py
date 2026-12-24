@@ -29,14 +29,13 @@ __copyright__ = '(C) 2020 by Enrico A. Chiaradia'
 __revision__ = '$Format:%H$'
 
 from qgis.PyQt.QtCore import pyqtSignal
-from qgis.PyQt.QtWidgets import QDialog,QPushButton,QVBoxLayout
+from qgis.PyQt.QtWidgets import QDialog,QVBoxLayout
 from matplotlib.backends.backend_qt5agg  import FigureCanvasQTAgg as FigureCanvas
 import matplotlib.pyplot as plt
 import matplotlib.dates as mdt
 from matplotlib.font_manager import FontProperties
 from matplotlib.patches import Polygon,Patch
 import numpy as np
-import random
 from data_manager.chart_tool_bar import ChartToolBar
 
 class ChartDialog(QDialog):
@@ -60,14 +59,11 @@ class ChartDialog(QDialog):
 		self.toolbar = ChartToolBar(self.canvas,self)
 
 		# Just some button connected to `plot` method
-		self.button = QPushButton('Plot')
-		self.button.clicked.connect(self.plot)
 
 		# set the layout
 		layout = QVBoxLayout()
 		layout.addWidget(self.toolbar)
 		layout.addWidget(self.canvas)
-		#layout.addWidget(self.button)
 		self.setLayout(layout)
 		
 		self.plotList = []
@@ -202,22 +198,6 @@ class ChartDialog(QDialog):
 		poly = Polygon(xy,edgecolor='black',facecolor='gray')
 		self.ax.add_patch(poly)
 		self.ax.autoscale_view()
-		
-	def plot(self):
-		''' plot some random stuff '''
-		# random data
-		ind = range(10)
-		width = 1
-		data = [random.random() for i in ind]
-		
-		# discards the old graph
-		self.ax.hold(False)
-		
-		# create add plot
-		self.addBarPlot(ind,data)
-		#self.addLinePlot(ind,data)
-		# refresh canvas
-		self.canvas.draw()
 		
 	def addText(self, txt, xpos,ypos,rotAngle = 0.0):
 		#print 'add text %s in (%s,%s)'%(txt,xpos, ypos)

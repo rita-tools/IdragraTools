@@ -38,7 +38,6 @@ import matplotlib.dates as mdt
 from matplotlib.patches import Polygon, Patch
 import matplotlib.dates as mdates
 import numpy as np
-import random
 from matplotlib.sankey import Sankey
 
 if (matplotlib.__version__).startswith('3.1.'):
@@ -368,22 +367,6 @@ class ChartWidget(QWidget):
 	def fixLayout(self):
 		self.figure.tight_layout()
 
-	def plot(self):
-		''' plot some random stuff '''
-		# random data
-		ind = range(10)
-		width = 1
-		data = [random.random() for i in ind]
-		
-		# discards the old graph
-		#self.ax.hold(False)
-		
-		# create add plot
-		self.addBarPlot(ind,data)
-		#self.addLinePlot(ind,data)
-		# refresh canvas
-		self.canvas.draw()
-		
 	def addText(self, txt, xpos,ypos,rotAngle = 0.0):
 		#print 'add text %s in (%s,%s)'%(txt,xpos, ypos)
 		try:

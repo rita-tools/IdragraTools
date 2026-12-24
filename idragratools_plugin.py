@@ -3301,7 +3301,6 @@ class IdrAgraTools():
 
         cw.setTitles( xlabs=None, ylabs=None, xTitle=self.tr('day of the year'), yTitle=None, y2Title=None, mainTitle=None)
         cw.setYAxis(ylabs)
-        #cw.plot()
         cw.saveToFile(tempFile,w,h)
         pmap = QPixmap(tempFile)
         return pmap
