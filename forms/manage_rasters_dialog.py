@@ -30,10 +30,9 @@ __revision__ = '$Format:%H$'
 
 from qgis.PyQt.QtCore import *
 from qgis.PyQt import uic
-from qgis.PyQt.QtWidgets import QAbstractItemView, QMainWindow
+from qgis.PyQt.QtWidgets import QAbstractItemView, QMainWindow, QMessageBox
 import os
-from ..tools.delete_raster_from_DB import deleteRasterFromDB
-from ..tools.import_raster_in_db import importRasterInDB
+from ..tools.raster_manager import deleteRasterFromDB, importRasterInDB
 from ..tools.array_table_model import ArrayTableModel
 from forms.import_raster_dialog import ImportRasterDialog
 
@@ -123,10 +122,13 @@ class ManageRastersDialog(QMainWindow):
 				tableName += '_' + startDate
 
 			if importRasterFlag and self.DBM:
-				filePath = importRasterInDB(DBM=self.DBM,
-							  rasterFileName=filePath, tableName=tableName,
-							  crs=outputCrs,
-							  extension=outputExt)
+				try:
+					filePath = importRasterInDB(DBM=self.DBM,
+								  rasterFileName=filePath, tableName=tableName,
+								  crs=outputCrs, extension=outputExt)
+				except RuntimeError as error:
+					QMessageBox.warning(self, self.tr('Raster import failed'), str(error))
+					return
 
 			aModel = self.TV.model()
 			self.TV.clearSelection()
@@ -171,12 +173,12 @@ class ManageRastersDialog(QMainWindow):
 		for i, sel in enumerate(aSelection):
 			tableName = aModel.datatable[sel.row()][0]
 			filePath = aModel.datatable[sel.row()][1]
-			deleteRasterFromDB(tableName,self.DBM)
+			error = deleteRasterFromDB(tableName, self.DBM)
+			if error:
+				QMessageBox.warning(self, self.tr('Raster deletion failed'), error)
+				continue
 			indexList.append(sel.row())
+			self.rasterDeleted.emit(filePath, tableName)
 
-		for index in indexList:
+		for index in sorted(indexList, reverse=True):
 			aModel.deleteRow(index)
-
-		self.rasterDeleted.emit(filePath,tableName)
-
-

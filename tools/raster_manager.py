@@ -1,74 +1,74 @@
 # -*- coding: utf-8 -*-
-
-"""
-/***************************************************************************
- IdrAgraTools
- A QGIS plugin to manage water demand simulation with IdrAgra model
- The plugin shares user interfaces and tools to manage water in irrigation districts
--------------------
-		begin				: 2020-12-01
-		copyright			: (C) 2020 by Enrico A. Chiaradia
-		email				    : enrico.chiaradia@unimi.it
- ***************************************************************************/
-
-/***************************************************************************
- *																		   *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or	   *
- *   (at your option) any later version.								   *
- *																		   *
- ***************************************************************************/
-"""
-__author__ = 'Enrico A. Chiaradia'
-__date__ = '2020-12-01'
-__copyright__ = '(C) 2020 by Enrico A. Chiaradia'
-
-# This will get replaced with a git SHA1 when you do a git archive
-
-__revision__ = '$Format:%H$'
+# Add and delete rasters from the project database (used by manage_rasters_dialog.py)
 
 import os
+import sqlite3
 import processing
+from contextlib import closing
 from qgis.core import QgsCoordinateReferenceSystem, QgsRectangle, QgsRasterLayer, QgsRasterBlockFeedback, \
     QgsRasterFileWriter, QgsRasterPipe, QgsRasterProjector
-from tools.delete_raster_from_DB import deleteRasterFromDB
+from .sql_utils import quote_identifier
 
-def importRasterInDB(DBM, rasterFileName, tableName, crs=QgsCoordinateReferenceSystem(),
-                     extension=QgsRectangle()):
+
+def deleteRasterFromDB(tableName, DBM):
+    """Remove a registered raster and its metadata in one transaction."""
+    try:
+        if not os.path.isfile(DBM.DBName):
+            return 'The project database does not exist.'
+        with closing(sqlite3.connect(DBM.DBName)) as connection, connection:
+            connection.execute('BEGIN IMMEDIATE')
+            exists = connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type IN ('table', 'view') AND name = ? COLLATE NOCASE",
+                (tableName,),
+            ).fetchone()
+            if not exists:
+                return ''
+
+            raster = connection.execute(
+                "SELECT c.table_name FROM gpkg_contents AS c "
+                "JOIN gpkg_tile_matrix_set AS m ON m.table_name = c.table_name "
+                "WHERE c.table_name = ? COLLATE NOCASE AND c.data_type IN ('tiles', '2d-gridded-coverage')",
+                (tableName,),
+            ).fetchone()
+            if not raster:
+                return 'The selected table is not a registered GeoPackage raster: %s' % tableName
+            name, = raster
+
+            metadata = (
+                ('gpkg_2d_gridded_tile_ancillary',
+                 'DELETE FROM gpkg_2d_gridded_tile_ancillary WHERE tpudt_name = ?'),
+                ('gpkg_2d_gridded_coverage_ancillary',
+                 'DELETE FROM gpkg_2d_gridded_coverage_ancillary WHERE tile_matrix_set_name = ?'),
+                ('gpkg_metadata_reference', 'DELETE FROM gpkg_metadata_reference WHERE table_name = ?'),
+                ('gpkg_extensions', 'DELETE FROM gpkg_extensions WHERE table_name = ?'),
+            )
+            for table, statement in metadata:
+                if connection.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)
+                ).fetchone():
+                    connection.execute(statement, (name,))
+            connection.execute('DELETE FROM gpkg_tile_matrix WHERE table_name = ?', (name,))
+            connection.execute('DELETE FROM gpkg_tile_matrix_set WHERE table_name = ?', (name,))
+            connection.execute('DELETE FROM gpkg_contents WHERE table_name = ?', (name,))
+            # SQLite removes the table's triggers and sequence entry with the table.
+            connection.execute('DROP TABLE main.' + quote_identifier(name))
+    except (sqlite3.Error, ValueError) as error:
+        return str(error)
+    return ''
+
+
+def importRasterInDB(DBM, rasterFileName, tableName, crs=QgsCoordinateReferenceSystem(), extension=QgsRectangle()):
     rasterFilePath = rasterFileName
 
-    if DBM is None:
+    if DBM is not None:
         msg = deleteRasterFromDB(tableName, DBM)
-        if msg != '':
-            # progress.reportError(self.tr('Error: %s') % msg, True)
-            print('errore', msg)
-
-    else:
-        msg = deleteRasterFromDB(tableName, DBM)
-        if msg != '':
-            # progress.reportError(self.tr('Error: %s') % msg, True)
-            print('errore', msg)
+        if msg:
+            raise RuntimeError(msg)
 
         source = QgsRasterLayer(rasterFileName, tableName, 'gdal')
 
         sExtent = source.extent()
-        ulx = sExtent.xMinimum()
-        uly = sExtent.yMaximum()
-        lrx = sExtent.xMaximum()
-        lry = sExtent.yMinimum()
-
-        print('selected extension', extension)
-        ulx = extension.xMinimum()
-        uly = extension.yMaximum()
-        lrx = extension.xMaximum()
-        lry = extension.yMinimum()
-
         extension = sExtent.intersect(extension)
-        ulx = extension.xMinimum()
-        uly = extension.yMaximum()
-        lrx = extension.xMaximum()
-        lry = extension.yMinimum()
 
         if extension.area() == 0:
             extension = sExtent
@@ -93,16 +93,6 @@ def importRasterInDB(DBM, rasterFileName, tableName, crs=QgsCoordinateReferenceS
                                    is_child_algorithm=False)
 
         source = QgsRasterLayer(algresult['OUTPUT'], tableName, 'gdal')
-        # source = QgsRasterLayer(rasterFileName, tableName, 'gdal')
-
-        xmin = source.extent().xMinimum()
-        ymax = source.extent().yMaximum()
-        xres = source.rasterUnitsPerPixelX()
-        yres = source.rasterUnitsPerPixelY()
-
-        geotransform = [xmin, xres, 0, ymax, 0, -yres]
-        #
-        # source.SetGeoTransform(geotransform)
 
         rfeedback = QgsRasterBlockFeedback()
         gpkgFile = DBM.DBName
@@ -113,9 +103,6 @@ def importRasterInDB(DBM, rasterFileName, tableName, crs=QgsCoordinateReferenceS
             fw.setCreateOptions(["RASTER_TABLE=" + str(tableName), 'APPEND_SUBDATASET=YES'])
 
             pipe = QgsRasterPipe()
-            clipExt = provider.extent()
-            xSize = provider.xSize()
-            ySize = provider.ySize()
 
             if pipe.set(provider.clone()) is True:
                 projector = QgsRasterProjector()
