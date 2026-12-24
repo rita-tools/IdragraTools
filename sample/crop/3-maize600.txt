@@ -38,3 +38,7 @@ kcb = 0 0.15 0.15 1.15 1.15 0.15 # Kcb [-]
 lai = 0 0.05 0.5 5.2 4.7 3.7 # Leaf Ara index [-]
 hc = 0 0.02 0.6 3 3 2.5 # crop height [m]
 sr = 0 0.3 0.5 0.85 0.85 0.85 # root depth [m]
+cn = * * * * * *
+fc = * * * * * *
+r_stress = * * * * * *
+ky = * * * * * *

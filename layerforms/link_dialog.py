@@ -43,11 +43,6 @@ def formOpen(dialog,layerid,featureid):
 	global feature
 	feature = featureid
 	
-	#~ 'idr_soil_types':self.tr('Soil Types'),'idr_crop_types':self.tr('Crop types'), 'idr_irrmet_types':self.tr('Irrigation methods'),
-									#~ 'idr_weather_stations':self.tr('Weather stations'),'idr_gw_wells':self.tr('Ground water wells'),
-									#~ 'idr_nodes':self.tr('Nodes'),'idr_links':self.tr('Links'),
-									#~ 'idr_crop_fields':self.tr('Crop fields')
-		
 	tr = qgis.utils.plugins['IdrAgraTools'].tr
 	getIdNameDict = qgis.utils.plugins['IdrAgraTools'].getIdNameDict
 	getIdNameDictXY = qgis.utils.plugins['IdrAgraTools'].getIdNameDictXY

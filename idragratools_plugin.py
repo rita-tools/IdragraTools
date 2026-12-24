@@ -145,7 +145,6 @@ class IdrAgraTools():
         self.STATFUN = {'SUM': self.tr('Sum'), 'AVG': self.tr('Mean'), 'MAX': self.tr('Max'), 'MIN': self.tr('Min')}
 
         # init table and layer names and labels
-        # TODO: for the next release 'idr_gw_wells': self.tr('Ground water wells'),
         self.LYRNAME = {'idr_control_points':self.tr('Control points'),
                         'idr_domainmap':self.tr('Domain'),
                         'idr_nodes': self.tr('Nodes'),
@@ -184,7 +183,6 @@ class IdrAgraTools():
                             'idr_usemap': self.tr('Land use'),
                             'idr_irrmap': self.tr('Land use'),
                             'idr_weather_stations': self.tr('Weather'),
-                            'idr_gw_wells': self.tr('Ground water'),
 
                             'node_act_disc': self.tr('Network'),
                             'node_disc': self.tr('Network'),
@@ -394,7 +392,6 @@ class IdrAgraTools():
                         'MONTHOUTPUT':'F',
                         'MINSLOPE':0.1,
                         'MAXSLOPE':1000,
-                        'SOURCE_DB':'',
                         'VECTOR_MODE':0
                        }
 
@@ -495,8 +492,10 @@ class IdrAgraTools():
         # Start
         self.mainMenu = self._addmenu(self.iface.mainWindow().menuBar(), 'IdrAgraTools', 'IdrAgraTools')
         self.dbMenu = self._addmenu(self.mainMenu, 'Database', self.tr('Start'),True)
-        self._addmenuitem(self.dbMenu, 'LoadDB', self.tr('Open'), self.openDB, True)
-        self._addmenuitem(self.dbMenu, 'NewDB', self.tr('New'), self.newDB, True)
+        self._addmenuitem(self.dbMenu, 'NewDB', self.tr('New empty project'), self.newDB, True)
+        self._addmenuitem(self.dbMenu, 'LoadDB', self.tr('Open existing project'), self.openDB, True)
+        self._addmenuitem(self.dbMenu, 'DemoDB', self.tr('Open demo project'),
+                          lambda _checked=False: self.newDB(True), True)
         self.mainMenu.addMenu(self.dbMenu)
 
         # Weather
@@ -779,11 +778,10 @@ class IdrAgraTools():
         self.SIMDIC['DBFILE']= dbpath
         self.SIMDIC['OUTPUTPATH'] = os.path.join(rootPath, rootName + '_SIM')
         self.SIMDIC['CRS'] = crs.postgisSrid()
-        self.updatePars()
 
         # show dialog
         # TODO
-        dlg = NewDbDialog(self.iface.mainWindow(),self.SIMDIC,self.FILEEXT)
+        dlg = NewDbDialog(self.iface.mainWindow(), self.SIMDIC, self.FILEEXT, demo=isDemo)
         dlg.show()
         result = dlg.exec()
         # See if OK was pressed
@@ -791,10 +789,9 @@ class IdrAgraTools():
         if result == 1:
             res = dlg.getData()
             #print('res',res)
-            self.SIMDIC['LOAD_SAMPLE_PAR'] = res['loadSamplePar']
-            self.SIMDIC['LOAD_SAMPLE_DATA'] = res['loadSampleData']
+            self.SIMDIC['LOAD_SAMPLE_PAR'] = bool(isDemo)
+            self.SIMDIC['LOAD_SAMPLE_DATA'] = bool(isDemo)
             self.SIMDIC['DBFILE'] = res['dbFile']
-            self.SIMDIC['SOURCE_DB'] = res['sourceFile']
             self.SIMDIC['CRS'] = res['crs']
             for rasterKey in ('WATERTABLEMAP', 'ELEVMAP', 'LANDUSEMAP', 'IRRMETHMAP'):
                 self.SIMDIC[rasterKey] = {}
@@ -813,6 +810,8 @@ class IdrAgraTools():
         else:
             self.SIMDIC['DBFILE'] = dbpath
 
+        from .tools.landuse_library import ensure_crop_curve_schema
+        ensure_crop_curve_schema(dbpath)
         self.DBM = SQLiteDriver(dbpath, False,None,None,self.tr, QgsProject.instance())
         # activate other actions
         self.setMenuItemState()
@@ -884,30 +883,11 @@ class IdrAgraTools():
         # print('crs id',self.SIMDIC['CRS'])
         # print(crs)
 
-        if (os.path.isfile(self.SIMDIC['SOURCE_DB'])):
-            processing.run("idragratools:IdragraCreateDB", {'DB_FILENAME': self.SIMDIC['DBFILE'],
-                                                            'CRS': crs,
-                                                            'LOAD_SAMPLE_PAR': False,
-                                                            'LOAD_SAMPLE_DATA': False},
-                           context=None, feedback=progress, is_child_algorithm=False)
-
-            res = processing.run("idragratools:IdragraImportFromExistingDB", {'SOURCE_DB': self.SIMDIC['SOURCE_DB'],
-                                                                        'ASSETS': [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
-                                                                                   12, 13, 14, 15, 16, 17, 18, 19, 20,
-                                                                                   21, 22, 23, 24, 25, 26, 27, 28, 29,
-                                                                                   30, 31, 32, 33, 34],
-                                                                        'RASTER_FLAG': True,
-                                                                        'DEST_DB': self.SIMDIC['DBFILE']},
-                           context = None, feedback = progress, is_child_algorithm = False)
-            # update current settings
-            self.SIMDIC['WATERTABLEMAP'] = res['WATERTABLE']
-            self.SIMDIC['ELEVMAP'] = res['ELEVATION']
-        else:
-            processing.run("idragratools:IdragraCreateDB", {'DB_FILENAME': self.SIMDIC['DBFILE'],
-                                                            'CRS': crs,
-                                                            'LOAD_SAMPLE_PAR': bool(self.SIMDIC['LOAD_SAMPLE_PAR']),
-                                                            'LOAD_SAMPLE_DATA': bool(self.SIMDIC['LOAD_SAMPLE_DATA'])},
-                           context=None, feedback=progress, is_child_algorithm=False)
+        processing.run("idragratools:IdragraCreateDB", {'DB_FILENAME': self.SIMDIC['DBFILE'],
+                                                        'CRS': crs,
+                                                        'LOAD_SAMPLE_PAR': bool(self.SIMDIC['LOAD_SAMPLE_PAR']),
+                                                        'LOAD_SAMPLE_DATA': bool(self.SIMDIC['LOAD_SAMPLE_DATA'])},
+                       context=None, feedback=progress, is_child_algorithm=False)
 
     def openDB(self, dbpath=None):
         s = QSettings('UNIMI-DISAA', 'IdrAgraTools')
@@ -1453,7 +1433,8 @@ class IdrAgraTools():
                 pass
         layers = [self.getVectorLayerByName(name) for name in ('idr_soil_types', 'idr_soil_profiles')]
         dialog = ImportSoilProfiles(self.iface.mainWindow(), self.DBM.DBName,
-                                   layers, soil_ids=soilIds, settings=self.s)
+                                   layers, soil_ids=soilIds, settings=self.s,
+                                   preset_folder=os.path.join(self.plugin_dir, 'sample', 'soil'))
         dialog.exec()
 
     def importLandUseMap(self):
@@ -1944,7 +1925,9 @@ class IdrAgraTools():
             inputs.append((self.tr('Irrigation units map'), self.getVectorLayerByName('idr_distrmap')))
 
         elevationSource = 'GPKG:' + self.SIMDIC['DBFILE'] + ':elevation'
-        inputs.append((self.tr('Elevation'), QgsRasterLayer(elevationSource, 'elevation', 'gdal')))
+        elevationLayer = QgsRasterLayer(elevationSource, 'elevation', 'gdal')
+        if capillaryRise or elevationLayer.isValid() or 'elevation' in self.SIMDIC['ELEVMAP']:
+            inputs.append((self.tr('Elevation'), elevationLayer))
         if capillaryRise:
             if not self.SIMDIC['WATERTABLEMAP']:
                 raise RuntimeError(self.tr('Capillary rise is enabled, but no water-table map is available.'))
@@ -2195,7 +2178,6 @@ class IdrAgraTools():
         aRaster = QgsRasterLayer(dtmLay,'elevation','gdal') # check if dtm file exists
 
         if not aRaster.isValid():
-            progress.reportError(self.tr('Unable to load elevation layer from %s')%dtmLay,False)
             aRaster = None
 
         # get water table maps

@@ -37,7 +37,6 @@ from .algs.idragra_multi_join import IdragraMultiJoin
 from .algs.idragra_create_raster_to_field import IdragraCreateRasterToField
 from .algs.idragra_create_field_table import IdragraCreateFieldTable
 from .algs.idragra_report_overview import IdragraReportOverview
-from .algs.idragra_import_from_existing_db import IdragraImportFromExistingDB
 from .algs.idragra_raster_quality import IdragraRasterQuality
 from .algs.idragra_annual_stats import IdragraAnnualStats
 from .algs.idragra_import_crop_par import IdragraImportCropPar
@@ -93,7 +92,6 @@ class IdrAgraToolsProvider(QgsProcessingProvider):
 						IdragraImportCropPar(),
 						IdragraAnnualStats(),
 						IdragraRasterQuality(),
-						IdragraImportFromExistingDB(),
 						IdragraReportOverview(),
 						IdragraCreateFieldTable(),
 						IdragraCreateRasterToField(),

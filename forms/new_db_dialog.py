@@ -31,7 +31,7 @@ __revision__ = '$Format:%H$'
 from qgis.PyQt.QtCore import *
 from qgis.PyQt.QtGui import *
 from qgis.PyQt.QtWidgets import QDialog, QVBoxLayout, QDialogButtonBox, \
-    QRadioButton, QMessageBox
+    QLabel, QMessageBox
 
 # qgis import
 from qgis.core import *
@@ -42,48 +42,46 @@ from qgis.gui import *
 # ~ uiFilePath = os.path.abspath(os.path.join(os.path.dirname(__file__), 'project_dialog.ui'))
 # ~ print('uiFilePath: %s'%uiFilePath)
 # ~ FormClass = uic.loadUiType(uiFilePath)[0]
-from forms.custom_input import CheckInput, FileInput, FileOutput, CRSInput
+from forms.custom_input import FileOutput, CRSInput
 
 class NewDbDialog(QDialog):
     closed = pyqtSignal()
+    DEMO_CRS = 32632
 
-    def __init__(self, parent=None, settings=None,fileext = 'gpkg'):
+    def __init__(self, parent=None, settings=None, fileext='gpkg', demo=False):
         QDialog.__init__(self, parent)
         self.fileext = fileext.lstrip('.')
-        # add file browser
         self.layout = QVBoxLayout()
-        self.GPKG_FILE = FileOutput('GPKG_FILE', self.tr('Create database file'), settings['DBFILE'], type='*.'+fileext,
-                                   descr = self.tr('Set database name'))
+
+        self.GPKG_FILE = FileOutput('GPKG_FILE', self.tr('Create database file'), settings['DBFILE'],
+                                   type='*.' + fileext, descr=self.tr('Set database name'))
         self.layout.addWidget(self.GPKG_FILE)
 
-        # add crs dialog
+        #%PS%: small info box explaining how project data is stored
+        project_info = QLabel(self.tr(
+            'This GeoPackage (.gpkg) file will store your IdrAgra project data: '
+            'any layer uploaded through the IdrAgraTools menu will be written to this database.\n\n'
+            'The project can then be re-opened by either:\n'
+            '1. Relaunching the same QGIS project; or\n'
+            '2. From a new QGIS project, choose IdrAgraTools → Start → Open existing project.'
+        ), self)
+        project_info.setWordWrap(True)
+        project_info.setStyleSheet("""
+            QLabel {
+                background-color: palette(alternate-base);
+                border: 1px solid palette(mid);
+                border-radius: 3px;
+                padding: 8px;
+            }
+        """)
+        self.layout.addWidget(project_info)
+
         self.CRS = CRSInput('CRS', self.tr('Select CRS'), settings['CRS'], self.tr('Set database name'))
         self.layout.addWidget(self.CRS)
-
-        # add qradiobutton
-        self.USEDEMO_RB = QRadioButton(self.tr('Use demo parameters'))
-        self.USEDEMO_RB.clicked.connect(self.switchImportMode)
-        self.USEDEMO_RB.setChecked(True)
-        self.layout.addWidget(self.USEDEMO_RB)
-
-        # add checkbox
-        self.LOADPAR_CB = CheckInput('LOADPAR_CB', self.tr('Load demo parameters'), settings['LOAD_SAMPLE_PAR'],
-                                      descr = self.tr('Load default parameters'))
-        self.layout.addWidget(self.LOADPAR_CB)
-
-        self.LOADDATA_CB = CheckInput('LOADDATA_CB', self.tr('Load demo data'), settings['LOAD_SAMPLE_DATA'],
-                                      descr = self.tr('Load sample data other than default parameters'))
-        self.layout.addWidget(self.LOADDATA_CB)
-
-        self.USESOURCE_RB = QRadioButton(self.tr('Use data from existing database'))
-        self.USESOURCE_RB.clicked.connect(self.switchImportMode)
-        self.layout.addWidget(self.USESOURCE_RB)
-
-        self.SOURCEFOLDER_FW = FileInput('SOURCE_FILE', self.tr('Source file'), settings['SOURCE_DB'],
-                                    type='*.' + fileext,
-                                    descr=self.tr('Set source database name'))
-        self.SOURCEFOLDER_FW.setEnabled(False)
-        self.layout.addWidget(self.SOURCEFOLDER_FW)
+        if demo:
+            self.CRS.setValue(self.DEMO_CRS)
+            self.CRS.setEnabled(False)
+            self.CRS.label.setText(self.tr('Demo CRS: EPSG:32632'))
 
         # add button box
         self.buttonBox = QDialogButtonBox(self)
@@ -100,12 +98,13 @@ class NewDbDialog(QDialog):
         # QObject.connect(self.buttonBox, SIGNAL("accepted()"), self.accept)
         # QObject.connect(self.buttonBox, SIGNAL("rejected()"), self.reject)
         QMetaObject.connectSlotsByName(self)
+        self.setWindowTitle(self.tr('Open demo project') if demo else self.tr('Create new project'))
 
     def closeEvent(self, event):
         self.closed.emit()
 
     def accept(self):
-        if not self.GPKG_FILE.getValue().strip():
+        if not self.outputFile():
             QMessageBox.warning(
                 self,
                 self.tr('Missing database filename'),
@@ -116,25 +115,17 @@ class NewDbDialog(QDialog):
 
         super().accept()
 
-    def switchImportMode(self):
-        useSource = self.USESOURCE_RB.isChecked()
-        self.SOURCEFOLDER_FW.setEnabled(useSource)
-        self.LOADPAR_CB.setEnabled(not useSource)
-        self.LOADDATA_CB.setEnabled(not useSource)
-
-    def getData(self):
-        # get output file
+    def outputFile(self):
         dbFile = self.GPKG_FILE.getValue().strip()
+        if not dbFile:
+            return ''
         expectedSuffix = '.' + self.fileext
         if not dbFile.lower().endswith(expectedSuffix.lower()):
             dbFile += expectedSuffix
-        crs = self.CRS.getValue()
-        loadSamplePar = self.LOADPAR_CB.getValue()
-        loadSampleData = self.LOADDATA_CB.getValue()
-        sourceFile = ''
-        if self.SOURCEFOLDER_FW.isEnabled():
-            sourceFile = self.SOURCEFOLDER_FW.getValue()
+        return dbFile
 
-        return {'dbFile': dbFile, 'crs':crs,
-                'loadSamplePar': loadSamplePar, 'loadSampleData': loadSampleData,
-				'sourceFile':sourceFile}
+    def getData(self):
+        # get output file
+        dbFile = self.outputFile()
+        crs = self.CRS.getValue()
+        return {'dbFile': dbFile, 'crs': crs}

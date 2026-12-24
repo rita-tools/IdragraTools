@@ -20,12 +20,14 @@ from ..tools.soil_profile_importer import (
 class ImportSoilProfiles(QDialog):
     dataImported = pyqtSignal(object)
 
-    def __init__(self, parent, database_path, layers, soil_ids=None, settings=None):
+    def __init__(self, parent, database_path, layers, soil_ids=None, settings=None,
+                 preset_folder=None):
         super().__init__(parent)
         self.database_path = database_path
         self.layers = layers
         self.soil_ids = soil_ids or set()
         self.settings = settings
+        self.preset_folder = preset_folder
         self.frame = None
         self.profiles = None
         self.names = {}
@@ -33,11 +35,15 @@ class ImportSoilProfiles(QDialog):
         layout = QVBoxLayout(self)
         layout.setAlignment(Qt.AlignTop)
         form = QFormLayout()
+        self.source = QComboBox(self)
+        self.source.addItems([self.tr('Bundled sample soils'), self.tr('File')])
+        form.addRow(self.tr('Source'), self.source)
         file_row = QHBoxLayout()
         self.filename = QLineEdit(self)
         browse = QPushButton(self.tr('Browse…'), self)
         file_row.addWidget(self.filename)
         file_row.addWidget(browse)
+        self.browse_button = browse
         form.addRow(self.tr('File'), file_row)
         self.sheet = QComboBox(self)
         form.addRow(self.tr('Worksheet'), self.sheet)
@@ -57,6 +63,7 @@ class ImportSoilProfiles(QDialog):
                   self.tr('Saturated water content (m3/m3)'), self.tr('USDA texture code (1–12)'),
                   self.tr('Soil type name (optional)')]
         self.fields = PROFILE_FIELDS + ('soil_name',)
+        self.field_labels = dict(zip(self.fields, labels))
         self.mapping = QTableWidget(len(self.fields), 2, self)
         self.mapping.setHorizontalHeaderLabels([self.tr('Destination field'), self.tr('Source column')])
         self.mapping.verticalHeader().hide()
@@ -93,6 +100,7 @@ class ImportSoilProfiles(QDialog):
         self.import_button = self.buttons.addButton(self.tr('Import'), QDialogButtonBox.ActionRole)
         self.import_button.setEnabled(False)
         layout.addWidget(self.buttons)
+        self.source.currentIndexChanged.connect(self.change_source)
         browse.clicked.connect(self.browse)
         self.filename.editingFinished.connect(self.load_file)
         self.sheet.currentIndexChanged.connect(self.read_table)
@@ -102,6 +110,33 @@ class ImportSoilProfiles(QDialog):
         self.import_button.clicked.connect(self.import_data)
         self.buttons.rejected.connect(self.reject)
         self.resize(780, min(layout.sizeHint().height(), available_height - 60))
+        self.change_source()
+
+    def change_source(self):
+        bundled = self.source.currentIndex() == 0
+        self.filename.setEnabled(not bundled)
+        self.browse_button.setEnabled(not bundled)
+        if bundled:
+            if not self.preset_folder:
+                self.frame = None
+                self.status.setText(self.tr('Bundled sample soils are unavailable.'))
+                self.import_button.setEnabled(False)
+                return
+            self.filename.setText(os.path.join(self.preset_folder, 'soilprofiles.csv'))
+            self.separator.setText(';')
+            self.header_rows.setValue(0)
+            self.load_file()
+        else:
+            self.filename.clear()
+            self.frame = None
+            self.profiles = None
+            self.preview.clear()
+            self.preview.setRowCount(0)
+            self.status.setText(self.tr('Choose an Excel, CSV or text file.'))
+            self.import_button.setEnabled(False)
+        self.sheet.setEnabled(not bundled and self.filename.text().lower().endswith('.xlsx'))
+        self.separator.setEnabled(not bundled)
+        self.header_rows.setEnabled(not bundled)
 
     def browse(self):
         path, _ = QFileDialog.getOpenFileName(self, self.tr('Import soil profiles'),
@@ -136,6 +171,12 @@ class ImportSoilProfiles(QDialog):
         try:
             self.frame = read_profile_table(self.filename.text(), self.sheet.currentText() or 0,
                 self.separator.text(), self.header_rows.value())
+            bundled = self.source.currentIndex() == 0
+            if bundled:
+                types = pd.read_csv(os.path.join(self.preset_folder, 'soiltypes.csv'), sep=';',
+                                    encoding='utf-8-sig', dtype=object)
+                names = dict(zip(types['id'].astype(str), types['name']))
+                self.frame['soil_name'] = self.frame['soilid'].astype(str).map(names)
             for field, selector in self.selectors.items():
                 previous = selector.currentText()
                 selector.blockSignals(True)
@@ -143,7 +184,7 @@ class ImportSoilProfiles(QDialog):
                 selector.addItem(self.tr('Select column'), None)
                 for index, column in enumerate(self.frame.columns):
                     selector.addItem(str(column), index)
-                match = selector.findText(previous) if previous else -1
+                match = selector.findText(field) if bundled else (selector.findText(previous) if previous else -1)
                 selector.setCurrentIndex(max(0, match))
                 selector.blockSignals(False)
         except Exception as error:
@@ -160,7 +201,7 @@ class ImportSoilProfiles(QDialog):
             return
         mappings = {field: selector.currentData() for field, selector in self.selectors.items()}
         self.preview.setColumnCount(len(self.fields))
-        self.preview.setHorizontalHeaderLabels(list(self.fields))
+        self.preview.setHorizontalHeaderLabels([self.field_labels[field] for field in self.fields])
         self.preview.setRowCount(min(5, len(self.frame)))
         for row in range(self.preview.rowCount()):
             for column, field in enumerate(self.fields):

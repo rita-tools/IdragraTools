@@ -38,3 +38,7 @@ kcb = 0 # Kcb [-]
 lai =0 # Leaf Ara index [-]
 hc = 0 # crop height [m]
 sr = 0 # root depth [m]
+cn = *
+fc = *
+r_stress = *
+ky = *

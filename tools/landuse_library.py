@@ -11,6 +11,54 @@ CROP_CURVE_FIELDS = ('gdd', 'kcb', 'lai', 'hc', 'sr', 'cn', 'fc', 'r_stress', 'k
 OPTIONAL_CROP_CURVE_FIELDS = CROP_CURVE_FIELDS[5:]
 
 
+# If a crop table is missing optional curves, generate them and fill them with "*"
+def normalize_crop_curves(parameters, source='crop parameters'):
+    parameters = dict(parameters)
+    core_lengths = []
+    for field in CROP_CURVE_FIELDS[:5]:
+        raw = parameters.get(field)
+        values = [] if raw in (None, '') else str(raw).split()
+        if not values:
+            raise ValueError('%s: missing crop curve %s.' % (source, field))
+        core_lengths.append(len(values))
+    if len(set(core_lengths)) != 1:
+        raise ValueError('%s: crop curves must have the same number of points.' % source)
+    row_count = core_lengths[0]
+    for field in OPTIONAL_CROP_CURVE_FIELDS:
+        raw = parameters.get(field)
+        values = [] if raw in (None, '') else str(raw).split()
+        if values and len(values) != row_count:
+            raise ValueError('%s: crop curve %s has the wrong number of points.' % (source, field))
+        parameters[field] = ' '.join(values or ['*'] * row_count)
+    return parameters
+
+
+def ensure_crop_curve_schema(path):
+    """Upgrade legacy crop tables and populate optional curves via the shared normalizer."""
+    with closing(connect_database(path)) as connection:
+        try:
+            connection.execute('BEGIN IMMEDIATE')
+            columns = {row[1].lower() for row in connection.execute('PRAGMA table_info(idr_crop_types)')}
+            if not columns:
+                connection.rollback()
+                return
+            for field in OPTIONAL_CROP_CURVE_FIELDS:
+                if field not in columns:
+                    connection.execute('ALTER TABLE idr_crop_types ADD COLUMN "%s" text' % field)
+            fields = ('fid', *CROP_CURVE_FIELDS)
+            for row in connection.execute('SELECT %s FROM idr_crop_types' % ', '.join(fields)):
+                record = dict(zip(fields, row))
+                normalized = normalize_crop_curves(record, 'crop %s' % record['fid'])
+                connection.execute(
+                    'UPDATE idr_crop_types SET %s WHERE fid=?' %
+                    ', '.join('"%s"=?' % field for field in OPTIONAL_CROP_CURVE_FIELDS),
+                    [normalized[field] for field in OPTIONAL_CROP_CURVE_FIELDS] + [record['fid']])
+            connection.commit()
+        except Exception:
+            connection.rollback()
+            raise
+
+
 def connect_database(path):
     if not os.path.isfile(path):
         raise ValueError('The project database does not exist.')
@@ -190,13 +238,11 @@ def read_crop_file(filename):
             if field not in table or not table[field]:
                 raise ValueError('%s: missing crop curve %s.' % (os.path.basename(filename), field))
             parameters[field] = ' '.join(table[field])
-        row_count = len(table['gdd'])
         for field in OPTIONAL_CROP_CURVE_FIELDS:
             values = table.get(field)
-            if values and len(values) != row_count:
-                raise ValueError('%s: crop curve %s has the wrong number of points.' %
-                                 (os.path.basename(filename), field))
-            parameters[field] = ' '.join(values or ['*'] * row_count)
+            if values:
+                parameters[field] = ' '.join(values)
+    parameters = normalize_crop_curves(parameters, os.path.basename(filename))
     if filename.lower().endswith('.tab'):
         crop_id, name = crop_identity(filename)
         parameters.pop('id', None)  # The model takes the ID from the filename, not file contents.

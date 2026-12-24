@@ -37,8 +37,10 @@ from qgis.core import (QgsProcessingFeedback,
 					   QgsProcessingParameterBoolean,
 					   QgsVectorLayer,
 					   QgsFeature, QgsGeometry)
-from datetime import datetime
+import csv
 import os
+import sqlite3
+from contextlib import closing
 
 from tools.parse_par_file import parseParFile
 from tools.sqlite_driver import SQLiteDriver
@@ -184,51 +186,47 @@ class IdragraCreateDB(QgsProcessingAlgorithm):
 		fileList = [os.path.join(path2crop, f) for f in os.listdir(path2crop) if f.lower().endswith('.txt')]
 		import_crops(self.DBM.DBName, [read_crop_file(filename) for filename in fileList])
 
-		# load irrigation methods
-		self.FEEDBACK.setProgress(20.0)
 		self.FEEDBACK.pushInfo(self.tr('Import irrigation methods'))
-		path2irrmethod = os.path.join(self.plugin_dir, 'sample', 'irr_method')
-		fileList = os.listdir(path2irrmethod)
-		for f in fileList:
-			irrDict = parseParFile(filename=os.path.join(path2irrmethod, f), parSep='=', colSep=' ', feedback=self.FEEDBACK,
-								   tr=self.tr)
-			irrValues = list(irrDict.values())
-			irrValues += ['']  # add option pars
-			sql = "INSERT INTO idr_irrmet_types VALUES (null,'%s');" % ("','".join(irrValues))
-			self.DBM.executeSQL(sql)
+		from ..tools.irrigation_library import import_irrigation_methods, read_irrigation_file
+		method_dir = os.path.join(self.plugin_dir, 'sample', 'irr_method')
+		methods = []
+		for filename in sorted(os.listdir(method_dir)):
+			if filename.lower().endswith('.txt'):
+				method = read_irrigation_file(os.path.join(method_dir, filename))
+				method['id'] = int(filename.split('-', 1)[0])
+				methods.append(method)
+		import_irrigation_methods(self.DBM.DBName, methods)
 
-		# load soil types
-		self.FEEDBACK.setProgress(30.0)
-		self.FEEDBACK.pushInfo(self.tr('Import soil types'))
-		path2soil = os.path.join(self.plugin_dir, 'sample', 'soil')
-		self.importTableFromCSV(filename=os.path.join(path2soil, 'soiltypes.csv'),tablename='idr_soil_types',
-								fieldList=['id','name','descr'],
-								skip=1, column_sep=';')
+		self.FEEDBACK.pushInfo(self.tr('Import soil types and profiles'))
+		soil_dir = os.path.join(self.plugin_dir, 'sample', 'soil')
+		with closing(sqlite3.connect(self.DBM.DBName)) as connection, connection:
+			with open(os.path.join(soil_dir, 'soiltypes.csv'), encoding='utf-8-sig', newline='') as source:
+				connection.executemany(
+					'INSERT INTO idr_soil_types (id, name, descr) VALUES (?, ?, ?)',
+					((row['id'], row['name'], row['descr']) for row in csv.DictReader(source, delimiter=';')))
+			with open(os.path.join(soil_dir, 'soilprofiles.csv'), encoding='utf-8-sig', newline='') as source:
+				fields = ('soilid', 'maxdepth', 'ksat', 'theta_fc', 'theta_wp',
+						  'theta_r', 'theta_sat', 'txtr_code')
+				connection.executemany(
+					'INSERT INTO idr_soil_profiles '
+					'(soilid, maxdepth, ksat, theta_fc, theta_wp, theta_r, theta_sat, txtr_code) '
+					'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+					(tuple(row[field] for field in fields) for row in csv.DictReader(source, delimiter=';')))
 
-		# load soil profiles
-		self.FEEDBACK.setProgress(40.0)
-		self.FEEDBACK.pushInfo(self.tr('Import soil profiles'))
-		self.importTableFromCSV(filename=os.path.join(path2soil, 'soilprofiles.csv'), tablename='idr_soil_profiles',
-								fieldList=['soilid','maxdepth','ksat','theta_fc','theta_wp','theta_r','theta_sat','txtr_code'],
-								skip=1, column_sep=';')
-
-		# load soil uses
+		# Configure the two land-use classes used by the bundled demo map.
 		self.FEEDBACK.setProgress(50.0)
-		self.FEEDBACK.pushInfo(self.tr('Import soil uses'))
-		path2soiluse = os.path.join(self.plugin_dir, 'sample', 'soiluse')
-		fileList = os.listdir(path2soiluse)
-		for f in fileList:
-			soiluseDict = parseParFile(filename=os.path.join(path2soiluse, f), parSep='=', colSep=' ', feedback=self.FEEDBACK, tr=self.tr)
-			soiluseValues = list(soiluseDict.values())
-			sql = "INSERT INTO idr_soiluses VALUES (null,'%s');" % ("','".join(soiluseValues))
-			self.DBM.executeSQL(sql)
+		self.FEEDBACK.pushInfo(self.tr('Configure demo land uses'))
+		from ..tools.landuse_library import save_assignments
+		save_assignments(self.DBM.DBName, {
+			1: {'name': 'corn monoculture', 'crops': [3]},
+			2: {'name': 'wheat and corn alternate', 'crops': [4, 2]},
+		})
 
 		if (fGeodata == True):
 			# load geometries
 			self.FEEDBACK.pushInfo(self.tr('Loading sample data ...'))
 			self.FEEDBACK.setProgress(60.0)
 			path2geodata = os.path.join(self.plugin_dir, 'sample', 'geodata')
-			# TODO: next release, 'idr_gw_wells'
 			listOfFile = ['idr_weather_stations', 'idr_nodes', 'idr_links','idr_soilmap','idr_usemap',
 						  'idr_irrmap','idr_distrmap','idr_control_points','idr_domainmap']
 			for f in listOfFile:
@@ -243,164 +241,26 @@ class IdragraCreateDB(QgsProcessingAlgorithm):
 				except Exception as e:
 					self.FEEDBACK.reportError(self.tr('Error in addFeaturesFromCSV %s') % str(e),False)
 
-			# load meteo data
 			self.FEEDBACK.setProgress(70.0)
-			self.FEEDBACK.pushInfo(self.tr('Import meteo data'))
-			path2weather = os.path.join(self.plugin_dir, 'sample', 'weather')
-			fileList = os.listdir(path2weather)
-			varList = ['ws_tmax', 'ws_tmin', 'ws_ptot', 'ws_umax', 'ws_umin', 'ws_vmed', 'ws_rgcorr']
-			for f in fileList:
-				for i, var in enumerate(varList):
-					self.importDataFromCSV(filename=os.path.join(path2weather, f), tablename=var, timeFldIdx=0,
-										   valueFldIdx=i + 1, sensorId=int(f[:-4]), skip=1, timeFormat='%Y/%m/%d',
-										   column_sep=',', progress=self.FEEDBACK)
-
-			# load discharge data
-			self.FEEDBACK.setProgress(80.0)
-			self.FEEDBACK.pushInfo(self.tr('Import discharge data'))
-			path2disch = os.path.join(self.plugin_dir, 'sample', 'discharge')
-			fileList = os.listdir(path2disch)
-			varList = ['node_act_disc']
-			for f in fileList:
-				for i, var in enumerate(varList):
-					self.importDataFromCSV(filename=os.path.join(path2disch, f), tablename=var, timeFldIdx=0,
-										   valueFldIdx=i + 1, sensorId=int(f[:-4]), skip=1, timeFormat='%d/%m/%Y',
-										   column_sep=';', progress=self.FEEDBACK)
+			self.FEEDBACK.pushInfo(self.tr('Import weather and discharge data'))
+			from ..tools.timeseries_importer import csv_files_in_folder, import_jobs, read_header
+			jobs = []
+			for folder, separator, time_format, tables in (
+				('weather', ',', '%Y/%m/%d',
+				 ('ws_tmax', 'ws_tmin', 'ws_ptot', 'ws_umax', 'ws_umin', 'ws_vmed', 'ws_rgcorr')),
+				('discharge', ';', '%d/%m/%Y', ('node_act_disc',)),
+			):
+				for filename in csv_files_in_folder(os.path.join(self.plugin_dir, 'sample', folder)):
+					columns = read_header(filename, separator)
+					if len(columns) != len(tables) + 1:
+						raise ValueError(self.tr('Unexpected columns in demo file %s.') % filename)
+					jobs.append({
+						'filename': filename, 'separator': separator, 'rows_before_header': 0,
+						'timestamp_column': columns[0], 'mappings': dict(zip(tables, columns[1:])),
+						'time_format': time_format, 'station_id': int(os.path.splitext(os.path.basename(filename))[0]),
+					})
+			import_jobs(self.DBM.DBName, jobs)
 			self.FEEDBACK.setProgress(100.0)
-
-	def importDataFromCSV(self, filename, tablename, timeFldIdx, valueFldIdx, sensorId, skip, timeFormat, column_sep, progress):
-		msg = ''
-		progress.pushInfo(self.tr('INFO: loading %s' % filename))
-		concatValues = []
-		# oper CSV file
-		with open(filename, "r") as in_file:
-			i = 0
-			while 1:
-				in_line = in_file.readline()
-				if i >= skip:
-					if len(in_line) == 0:
-						break
-
-					# process the line
-					in_line = in_line[:-1]
-					if column_sep != ' ': in_line = in_line.replace(' ', '')
-					# print 'LN %d: %s'%(i,in_line)
-					data = in_line.split(column_sep)
-					timestamp = datetime.strptime(data[timeFldIdx], timeFormat)
-					value = float(data[valueFldIdx])
-
-					concatValues.append("('" + timestamp.strftime('%Y-%m-%d') + "', '" + str(sensorId) + "', '" + str(value) + "')")
-
-				i += 1
-
-		#print('n. of imported record: %s' % len(concatValues))
-
-		concatValues = ', '.join(concatValues)
-		# create a temporary table to store uploaded data
-		progress.pushInfo(self.tr('INFO: creating temporary table'))
-		sql = 'DROP TABLE IF EXISTS dummy;'
-		sql += 'CREATE TABLE dummy (timestamp2 text, wsid2 integer, recval2 double);'
-
-		msg = self.DBM.executeSQL(sql)
-		if msg != '':
-			progress.pushInfo(self.tr('SQL error: %s' % msg))
-			progress.pushInfo(self.tr('at: %s' % sql))
-		else:
-			progress.pushInfo(self.tr('--> OK'))
-
-		progress.setProgress(30)
-
-		progress.pushInfo(self.tr('INFO: populating temporary table'))
-
-		sql = 'BEGIN; '
-		sql += 'REPLACE INTO dummy (timestamp2,wsid2,recval2) VALUES %s; ' % (concatValues)
-		sql += 'COMMIT;'
-
-		msg = self.DBM.executeSQL(sql)
-		if msg != '':
-			progress.pushInfo(self.tr('SQL error: %s' % msg))
-			progress.pushInfo(self.tr('at: %s' % sql))
-		else:
-			progress.pushInfo(self.tr('--> OK'))
-
-		progress.setProgress(50)
-
-		progress.pushInfo(self.tr('INFO: updating existing values in %s' % tablename))
-		# update value if they already exist
-		sql = 'UPDATE %s SET recval = (SELECT d.recval2 FROM dummy d WHERE d.timestamp2 = timestamp AND d.wsid2 = wsid)	WHERE EXISTS (SELECT * FROM dummy d WHERE d.timestamp2 = timestamp AND d.wsid2 = wsid);' % (
-			tablename)
-		msg = self.DBM.executeSQL(sql)
-		if msg != '':
-			progress.pushInfo(self.tr('SQL error: %s' % msg))
-			progress.pushInfo(self.tr('at: %s' % sql))
-		else:
-			progress.pushInfo(self.tr('--> OK'))
-
-		progress.setProgress(75)
-
-		# copy value to tablename id they aren't
-		progress.pushInfo(self.tr('INFO: appending new values in %s' % tablename))
-		sql = 'INSERT INTO %s (timestamp,wsid,recval) SELECT timestamp2,wsid2,recval2 FROM dummy d WHERE NOT EXISTS (SELECT * FROM %s WHERE timestamp = d.timestamp2 AND wsid = d.wsid2);' % (
-			tablename, tablename)
-		msg = self.DBM.executeSQL(sql)
-		if msg != '':
-			progress.pushInfo(self.tr('SQL error: %s' % msg))
-			progress.pushInfo(self.tr('at: %s' % sql))
-		else:
-			progress.pushInfo(self.tr('--> OK'))
-
-		progress.setProgress(80)
-
-		progress.pushInfo(self.tr('INFO: removing temporary table'))
-		sql = 'DROP TABLE IF EXISTS dummy;'
-		msg = self.DBM.executeSQL(sql)
-		if msg != '':
-			progress.pushInfo(self.tr('SQL error: %s' % msg))
-			progress.pushInfo(self.tr('at: %s' % sql))
-		else:
-			progress.pushInfo(self.tr('--> OK'))
-
-		progress.setProgress(90)
-
-		if msg == '':
-			progress.pushInfo(
-				self.tr('Importation finished! Variable %s updated for station %s' % (tablename, sensorId)))
-		else:
-			self.FEEDBACK.reportError(self.tr('Error: unable to import data'), False)
-
-		progress.setProgress(100)
-
-	def importTableFromCSV(self,filename, tablename, fieldList,skip=1, column_sep=';'):
-		concatValues = []
-
-		# open CSV file
-		with open(filename, "r") as in_file:
-			i = 0
-			while 1:
-				in_line = in_file.readline()
-				if i >= skip:
-					if len(in_line) == 0:
-						break
-
-					# process the line
-					in_line = in_line[:-1]
-					#if column_sep != ' ': in_line = in_line.replace(' ', '')
-					# print 'LN %d: %s'%(i,in_line)
-					data = in_line.split(column_sep)
-
-					concatValues.append("('" + "', '".join(data) + "')")
-
-				i += 1
-
-		sql = 'BEGIN; '
-		sql += 'REPLACE INTO %s (%s) VALUES %s;' % (tablename, ', '.join(fieldList), ', '.join(concatValues))
-		sql += 'COMMIT;'
-		#self.FEEDBACK.pushInfo(self.tr('sql: %s' % sql))
-
-		msg = self.DBM.executeSQL(sql)
-		if msg != '':
-			self.FEEDBACK.pushInfo(self.tr('SQL error: %s' % msg))
-			self.FEEDBACK.pushInfo(self.tr('at: %s' % sql))
 
 	def addFeaturesFromCSV(self,laySource, csvSource, feedback=None):
 		# if feedback: feedback.pushInfo('in addFeaturesFromCSV, processing: %s'%laySource)

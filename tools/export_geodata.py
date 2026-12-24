@@ -289,8 +289,10 @@ class Exporter(QObject):
 							'OUTPUT': outputSlopeFile},
 						   context=None, feedback=self.feedback, is_child_algorithm=False)
 		else:
-			# make a zero raster
-			self.feedback.reportError(self.tr('Slope will be set to %s for all the area'%str(self.simdic['MINSLOPE'])), False)
+			# Use the configured minimum slope across the grid.
+			self.feedback.reportError(self.tr(
+				'No elevation map supplied. Using the configured minimum slope (%s) across the grid.'
+			) % self.simdic['MINSLOPE'], False)
 			self.aGrid = GisGrid(progress=self.feedback)
 			self.aGrid.openASC(fileName)
 			self.aGrid = self.aGrid *0.0+self.simdic['MINSLOPE']

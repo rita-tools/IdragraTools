@@ -107,6 +107,7 @@ def checkCropPars(crop,feedback,tr):
 	checkValue('gdd',gdd, None, 'asc', tr, feedback)
 
 def exportLandUse(DBM,outPath, feedback = None,tr=None):
+	from .landuse_library import normalize_crop_curves
 	#print('in export_land_use')
 	# export crop params
 	allCropsDict = {}
@@ -173,6 +174,7 @@ def exportLandUse(DBM,outPath, feedback = None,tr=None):
 			continue #%PS%: export only crops that actually exist
 		if len(soiluse)>0:
 			soiluse = soiluse[0]
+			soiluse = normalize_crop_curves(soiluse, 'crop %s' % soiluse.get('id', cropId))
 
 			feedback.pushInfo(tr('Exporting settings for crop %s') % (soiluse['name']))
 
