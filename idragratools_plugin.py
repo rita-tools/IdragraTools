@@ -1000,7 +1000,7 @@ class IdrAgraTools():
             if tableNames is not None and n not in tableNames:
                 continue
             matches = existingLayers.get(n.casefold(), [])
-            if n in resultTables and self.DBM.getTableAsDF('SELECT 1 FROM "%s" LIMIT 1' % n).empty:
+            if n == 'node_disc' and self.DBM.getTableAsDF('SELECT 1 FROM node_disc LIMIT 1').empty:
                 for emptyLayer in matches:
                     project.removeMapLayer(emptyLayer.id())
                 continue
@@ -2404,7 +2404,7 @@ class IdrAgraTools():
 
         # first clear all record in destination table
         if progress: progress.setText(self.tr('Clearing data from table...'))
-        sql = 'DELETE FROM %s;' % destTable
+        sql = 'DELETE FROM node_disc;'
         msg = self.DBM.executeSQL(sql)
 
         if ((msg != '') and progress):

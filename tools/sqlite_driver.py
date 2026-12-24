@@ -1108,11 +1108,12 @@ class SQLiteDriver(QObject):
 							for year in yearList}
 			incomplete = set()
 			for tableName in tableList:
-				sql = ("SELECT wsid, substr(timestamp, 1, 4), "
-					   "count(DISTINCT date(timestamp)) FROM [%s] "
+				# Weather table names come from the fixed list above.
+				sql = ("SELECT wsid, substr(timestamp, 1, 4), "  # nosec B608
+					   "count(DISTINCT date(timestamp)) FROM %s "
 					   "WHERE recval IS NOT NULL AND recval != '' "
 					   "AND substr(timestamp, 1, 4) BETWEEN ? AND ? "
-					   "GROUP BY wsid, substr(timestamp, 1, 4)") % tableName
+					   "GROUP BY wsid, substr(timestamp, 1, 4)") % quote_identifier(tableName)
 				self.cur.execute(sql, (str(min(yearList)), str(max(yearList))))
 				counts = {(stationId, int(year)): count
 						  for stationId, year, count in self.cur.fetchall()
