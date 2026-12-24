@@ -140,11 +140,12 @@ def getAverageCO2(DBManager, sensorId, yearList):
 	return valueList
 	
 def exportMeteodata(filename, dbname, sensorId, sensorName, sensorLat, sensorAlt, fromTime, toTime, feedback,tr=None):
+	from .export_timeseries_query import WEATHER_TABLES, calendar_query
 	
 	if not tr: tr = lambda x: x
 	sensorName = str(sensorName or '').strip() or str(sensorId)
 	
-	sql = createQuery(fromTime,toTime,sensorId)
+	sql, parameters = calendar_query(fromTime, toTime, [(table, sensorId) for table in WEATHER_TABLES])
 		
 	feedback.pushInfo(tr('Processing weather station %s [%s]')%(sensorName,sensorId))
 	
@@ -157,7 +158,7 @@ def exportMeteodata(filename, dbname, sensorId, sensorName, sensorLat, sensorAlt
 		# creating a Cursor
 		cur = conn.cursor()
 		# execute query
-		cur.execute(sql)
+		cur.execute(sql, parameters)
 		data = cur.fetchall()
 	except Exception as e:
 		msg = str(e)
@@ -216,40 +217,3 @@ T_max   T_min   P_tot   U_max   U_min   V_med   RG_CORR
 		f.close()
 	
 	return nOfRec
-
-def createQuery(sDate,eDate,wsId):
-	sql = ''
-	joinList = []
-	fieldList = ['consday.timestamp AS timestamp']
-	
-	tableList = [
-					'ws_tmax',
-					'ws_tmin',
-					'ws_Ptot',
-					'ws_umax',
-					'ws_umin',
-					'ws_vmed',
-					'ws_rgcorr'
-					]					
-	
-	for t in tableList:
-		fieldList.append('%s_sel.recval as %s'%(t,t[3:]))
-		joinList.append( "LEFT JOIN (SELECT timestamp,recval FROM %s WHERE %s.wsid = '%s') as %s_sel\nON consday.timestamp = %s_sel.timestamp"%
-								(t,t,wsId,t,t))
-	# build a super query
-	joinSQL = '\n'.join(joinList)
-	fieldSQL =', '.join(fieldList)
-	
-	sql = """
-			WITH RECURSIVE
-			cnt(x) AS (
-				 SELECT 0
-				 UNION ALL
-				 SELECT x+1 FROM cnt
-				  LIMIT (SELECT ((julianday('%s') - julianday('%s'))) + 1)
-			)
-			SELECT %s FROM (SELECT date(julianday('%s'), '+' || x || ' days') AS timestamp FROM cnt) as consday
-			%s
-			"""%(eDate, sDate, fieldSQL,sDate,joinSQL)
-				
-	return sql

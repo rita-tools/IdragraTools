@@ -37,6 +37,7 @@ import numpy as np
 import pandas as pd
 
 def exportWaterSources(DBM,outPath, startY,endY,feedback = None,tr=None):
+	from .export_timeseries_query import DISCHARGE_TABLE, calendar_query
 	# get node layers
 	nodeLay = DBM.getTableAsLayer(name = 'idr_nodes')
 	linkLay = DBM.getTableAsLayer(name='idr_links')
@@ -205,8 +206,8 @@ def exportWaterSources(DBM,outPath, startY,endY,feedback = None,tr=None):
 
 	for i in range(0,len(step_div)-1):
 		feedback.setPercentage(100.0*i/10)
-		sql = createDischQuery(sDate = fromTime, eDate= toTime, wsIdList = divList[step_div[i]:step_div[i+1]])
-		#print('sql createDischQuery',sql)
+		source_ids = divList[step_div[i]:step_div[i+1]]
+		sql, parameters = calendar_query(fromTime, toTime, [(DISCHARGE_TABLE, source_id) for source_id in source_ids])
 
 		msg = ''
 		data = None
@@ -217,7 +218,7 @@ def exportWaterSources(DBM,outPath, startY,endY,feedback = None,tr=None):
 			# creating a Cursor
 			cur = conn.cursor()
 			# execute query
-			cur.execute(sql)
+			cur.execute(sql, parameters)
 			data = cur.fetchall()
 		except Exception as e:
 			msg = str(e)
@@ -357,33 +358,6 @@ def exportWaterSources(DBM,outPath, startY,endY,feedback = None,tr=None):
 	return {'nbasins':len(irrDistr),'nsource':len(watSources),'nsourceder':len(divList),'noftwostage':nOfTwoStage,'npubwell':len(publicWellList) }
 
 
-def createDischQuery(sDate, eDate, wsIdList):
-	sql = ''
-	joinList = []
-	fieldList = ['consday.timestamp AS timestamp']
-
-	for t in wsIdList:
-		fieldList.append('x%s_sel.recval as x%s' % (t,t))
-		joinList.append(
-			"LEFT JOIN (SELECT timestamp,recval FROM node_act_disc WHERE node_act_disc.wsid = '%s') as x%s_sel\nON consday.timestamp = x%s_sel.timestamp" %
-			(t, t, t))
-	# build a super query
-	joinSQL = '\n'.join(joinList)
-	fieldSQL = ', '.join(fieldList)
-
-	sql = """
-			WITH RECURSIVE
-			cnt(x) AS (
-				 SELECT 0
-				 UNION ALL
-				 SELECT x+1 FROM cnt
-				  LIMIT (SELECT ((julianday('%s') - julianday('%s'))) + 1)
-			)
-			SELECT %s FROM (SELECT date(julianday('%s'), '+' || x || ' days') AS timestamp FROM cnt) as consday
-			%s
-			""" % (eDate, sDate, fieldSQL, sDate, joinSQL)
-
-	return sql
 
 def makeDischSerie(twoStageDict, startYear, endYear):
 	# make a list of julian date
