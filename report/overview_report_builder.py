@@ -513,51 +513,6 @@ class OverviewReportBuilder(ReportBuilder):
 
         return res
 
-    def vectorStat(self, domainFile, group_fld, value_fld):
-        res = pd.DataFrame.from_dict(
-            {'id': [], 'count': [], 'area': [],
-             'perc': []})
-
-        inDataSource = ogr.Open(domainFile)
-        if not inDataSource: return res # exit if file not loaded
-
-        # get list of unique values from group_fld
-        sql = 'SELECT DISTINCT ' + group_fld + ' FROM domain'
-        selection = inDataSource.ExecuteSQL(sql)
-        if not selection:
-            self.FEEDBACK.reportError(self.tr('Unable to query: %s') % sql)
-            return res
-
-        values = []
-        for i, feature in enumerate(selection):
-            values.append(feature.GetField(0))
-
-        if (-9999.0 in values): values.remove(-9999.0)
-        values.sort()
-
-        count_list = []
-        area_list = []
-        for val in values:
-            sql = 'SELECT count(%s) as count_value, sum(%s) as sum_value from domain WHERE %s = %s'%(group_fld,value_fld,group_fld,val)
-            selection = inDataSource.ExecuteSQL(sql)
-            if not selection:
-                self.FEEDBACK.reportError(self.tr('Unable to query: %s') % sql)
-                return res
-
-            for feat in selection:
-                count_list.append(feat['count_value'])
-                area_list.append(feat['sum_value'])
-
-        totArea = sum(np.asarray(area_list))
-        perc = 100*np.asarray(area_list)/totArea
-
-        # print(baseList,countCells,cellsArea,perc)
-        res = pd.DataFrame.from_dict(
-            {'id': values, 'count': count_list, 'area': area_list,
-             'perc': perc.tolist()})
-
-        return res
-
     def makeGroupedStats(self,geodataFolder,parFNList,parName,
                          statList=['min', 'mean','average', 'max'],
                          catFN = 'soilid.asc',catIds=[],

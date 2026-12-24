@@ -402,29 +402,6 @@ class SQLiteDriver(QObject):
 		self.executeSQL(sql)
 		
 		
-	def createSettingsTable(self, commonCrs):
-		initTableSQL =	"""
-		CREATE TABLE geometry_columns (
-															f_table_name TEXT, 
-															f_geometry_column TEXT, 
-															geometry_type INTEGER, 
-															coord_dimension INTEGER, 
-															srid INTEGER,
-															geometry_format TEXT );
-		
-		CREATE TABLE spatial_ref_sys (
-														srid INTEGER UNIQUE,
-														auth_name TEXT,
-														auth_srid INTEGER,
-														srtext TEXT  );
-		"""
-		crsSQL = """
-		INSERT INTO spatial_ref_sys (srid, auth_name , auth_srid, srtext)
-		VALUES  (1, '%s', '%s', '%s' );
-		""" %(commonCrs.description(), commonCrs.authid(), commonCrs.toWkt())
-		sql = initTableSQL+'\n'+crsSQL
-		self.executeSQL(sql)
-		
 	def startConnection(self):
 		# start connection
 		self.conn = sqlite.connect(self.DBName,detect_types=sqlite.PARSE_DECLTYPES)
@@ -610,50 +587,6 @@ class SQLiteDriver(QObject):
 			self.stopConnection()
 			return names
 			
-	def deleteRow(self,tableName,wCond):
-		try:
-			self.startConnection()
-			sql = """DELETE FROM %s WHERE %s""" %(tableName,wCond)
-			res = self.cur.execute(sql)
-			self.conn.commit() #!!!!!
-		except Exception as e:
-			self.progress.setInfo('SQL error %s at %s' %(str(e),sql),True)
-		finally:
-			self.stopConnection()
-		
-	def addVectorTable(self,name, fieldList, typeList, vectorType):
-		# add default fields
-		fieldList = ['ogc_fid','GEOMETRY'] + fieldList
-		typeList = ['INTEGER','BLOB'] + typeList
-		fieldDefinition = ["'{}' {}".format(f, t) for f, t in zip(fieldList, typeList)]
-		fieldDefinition = ', '.join(fieldDefinition)
-		createVectorSQL = "CREATE TABLE '%s' (%s);" %(name,fieldDefinition)
-		# update geometry columns
-		updateSQL = """INSERT INTO geometry_columns (f_table_name, f_geometry_column , geometry_type, coord_dimension, srid, geometry_format)
-								VALUES  ('%s', 'GEOMETRY', %s, 2, 1, 'WKB' );""" %(name,vectorType)
-		sql = createVectorSQL+'\n'+updateSQL
-		self.executeSQL(sql)
-		
-	def getDataFromTable(self,tableName,fieldList = ['*'],filter = None):
-		fieldStr = ', '.join(fieldList)
-		getDataSQL = "SELECT %s FROM '%s'" %(fieldStr,tableName)
-		if filter is not None:
-			getDataSQL+= ' WHERE '+str(filter)
-		
-		# run the query
-		rows = None
-		try:
-			self.startConnection()
-			res = self.cur.execute(getDataSQL)
-			rows = self.cur.fetchall()
-		except Exception as e:
-			self.progress.setInfo('SQL error %s at %s' %(str(e),getDataSQL),True)
-		finally:
-			self.stopConnection()
-		
-		return rows
-		
-		
 	def importFromLayer(self,fromLayer, toLayer, importData, settings, idList = []):
 		"""
 		Import geometry and attributes from a 'from layer' to a 'to layer'.

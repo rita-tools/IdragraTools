@@ -166,27 +166,6 @@ class WeatherManagerDialog(QDialog):
 																				valueFldIdx=res['valueFldIdx'], sensorId=self.wsId, skip=res['skipLines'],
 																				timeFormat=res['timeFormat'], column_sep=res['sep'],progress=None)
 																			
-	def removeMeteoData(self):
-		from .remove_data import RemoveData
-		wsid = self.DBM.getDataFromTable(tableName = 'idr_weather_stations',fieldList = ['id'])
-		wsid = [str(*x) for x in wsid]
-		wsname = self.DBM.getDataFromTable(tableName = 'idr_weather_stations',fieldList = ['name'])
-		wsname = [str(*x) for x in wsname]
-		wsDict = dict(zip(wsid, wsname))
-		
-		dlg = RemoveData(self.iface.mainWindow(),self.METEONAME,wsDict)
-		dlg.show()
-		result = dlg.exec()
-		# See if OK was pressed
-		res = []
-		if result == 1: 
-			res = dlg.getData()
-			#delete meteo data from database
-			# select * from idr_tmin where (date(timestamp) > date('2020-01-01')) and (date(timestamp) < date('2020-02-01')) and wsname = '100'
-			delCondition =  "((date(timestamp) >= date('%s')) and (date(timestamp) <= date('%s')) and (wsname = '%s'))"%(res['fromDate'],res['toDate'],res['sensorId'])
-			self.DBM.deleteRow(tableName=res['varName'],wCond=delCondition)
-
-
 	def insertRecord(self):
 		newName, ok = QInputDialog.getText(self,self.tr('Define the name of the soil type'),self.tr('soil type name:'))
 		if ok and (newName!=''):
