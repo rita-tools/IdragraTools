@@ -7,15 +7,15 @@
 # This file should be included when you package your plugin.# Mandatory items:
 
 [general]
-name=Idragra Tools
-version=1.2.2
+name=IdrAgraTools
+version=1.2.3
 qgisMinimumVersion=3.34.3
 qgisMaximumVersion=3.99
 description=Prepare inputs and visualize outputs for the IdrAgra model
 author=Enrico A. Chiaradia, Paolo Soffietti
 email=enrico.chiaradia@unimi.it
 
-about=Tools to prepare inputs, run simulations and visualize outputs for IdrAgra. Running simulations requires a separate IdrAgra executable selected under IdrAgraTools > Advanced > Specify IdrAgra executable. The official QGIS repository package does not include that executable; it must be downloaded from <a href="https://github.com/rita-tools/IdrAgra/releases/latest">IdrAgra's GitHub releases page</a>. Tested on Windows with QGIS 3.34.3 and 3.44.15; macOS support is tentative.
+about=Tools to prepare inputs, run simulations and visualize outputs for the IdrAgra model. Running simulations requires a separate IdrAgra executable: it must be downloaded from <a href="https://github.com/rita-tools/IdrAgra/releases/latest">IdrAgra's GitHub</a> and then selected through IdrAgraTools > Advanced > Specify IdrAgra executable.
 
 tracker=https://github.com/rita-tools/IdrAgraTools/issues
 repository=https://github.com/rita-tools/IdrAgraTools
