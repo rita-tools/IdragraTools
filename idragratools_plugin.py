@@ -129,10 +129,6 @@ class IdrAgraTools():
 
         self.s = QSettings('UNIMI-DISAA', 'IdrAgraTools')
 
-        # Set the default path to the IdrAgra executable (if not already set)
-        if self.s.value('idragraPath', '') == '':
-            self.s.setValue('idragraPath', select_model_executable(self.plugin_dir))
-
         self.PRJNAME = 'Idragra simulation'
         self.FILEFORMAT = 'Geopackage file (*.gpkg)'#'Idragra db (*.idb)'
         self.FILEEXT = 'gpkg'#'idb'
@@ -735,7 +731,7 @@ class IdrAgraTools():
             startFolder,
             self.tr('Executable (*.exe)') if sys.platform == 'win32' else self.tr('Executable (*)'))
         if filename:
-            settings.setValue('idragraPath', filename)
+            settings.setValue('idragraPath', os.path.abspath(filename))
 
 
     def extractDateTime(self, text, dateFormat='state_%d%m%y_%H%M.mat'):
@@ -2234,9 +2230,8 @@ class IdrAgraTools():
                     % (description, firstYear))
 
     def runIdrAgra(self, progress=None):
-        import subprocess
+        import subprocess  # nosec B404
         from collections import deque
-        from subprocess import PIPE, Popen
         from threading import Thread
         from queue import Queue, Empty
 
@@ -2248,30 +2243,21 @@ class IdrAgraTools():
         if progress:
             progress.setSection(self.tr('Run IdrAgra'))
             progress.setPercentage(0.0)
-        # A run replaces the model outputs, so no result loaded earlier in
-        # this QGIS session can remain valid.
+
+        # Clear previously imported outputs
         if self.resultStore is not None:
             self.resultStore.clear()
 
-        settings = QSettings('UNIMI-DISAA', 'IdrAgraTools')
-        configuredExecPath = settings.value('idragraPath', '') or ''
-        execPath = configuredExecPath
+        execPath = self.s.value('idragraPath', '') or select_model_executable(self.plugin_dir)
+        if execPath:
+            execPath = os.path.abspath(execPath)
         if not os.path.isfile(execPath):
-            bundledExecPath = select_model_executable(self.plugin_dir)
-            if bundledExecPath and os.path.isfile(bundledExecPath):
-                execPath = bundledExecPath
-                settings.setValue('idragraPath', execPath)
-                if progress and configuredExecPath:
-                    progress.pushInfo(
-                        self.tr('The specified IdrAgra executable was not found. Using the default: %s') %
-                        execPath)
-            else:
-                missingPath = configuredExecPath or self.tr('(no executable configured)')
-                raise RuntimeError(
-                    self.tr(
-                        'The IdrAgra executable could not be found at "%s". Choose a valid executable from '
-                        'IdrAgraTools > Advanced > Specify IdrAgra executable.'
-                    ) % missingPath)
+            missingPath = execPath or self.tr('(no executable configured)')
+            raise RuntimeError(
+                self.tr(
+                    'The IdrAgra executable could not be found at "%s". Choose a valid executable from '
+                    'IdrAgraTools > Advanced > Specify IdrAgra executable.'
+                ) % missingPath)
 
         workingPath = self.SIMDIC['OUTPUTPATH']
         if not os.path.isdir(workingPath):
@@ -2295,7 +2281,9 @@ class IdrAgraTools():
             popenOptions = {}
             if sys.platform == 'win32':
                 popenOptions['creationflags'] = subprocess.CREATE_NO_WINDOW
-            proc = Popen(command, cwd=self.SIMDIC['OUTPUTPATH'], shell=False, stdout=PIPE, stderr=PIPE, **popenOptions)
+            # Run the IdrAgra executable by absolute path
+            proc = subprocess.Popen(command, cwd=self.SIMDIC['OUTPUTPATH'], shell=False,  # nosec B603
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, **popenOptions)
 
             q = Queue()
 
