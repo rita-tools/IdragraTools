@@ -69,14 +69,6 @@
             <height>76</height>
            </size>
           </property>
-          <property name="styleSheet">
-           <string notr="true">QLabel {
-  background-color: palette(alternate-base);
-  border: 1px solid palette(mid);
-  border-radius: 3px;
-  padding: 8px;
-}</string>
-          </property>
           <property name="text">
            <string/>
           </property>

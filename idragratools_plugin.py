@@ -823,18 +823,28 @@ class IdrAgraTools():
             return
 
         self._pythonPermissionOffered = True
-        prompt = QMessageBox(self.iface.mainWindow())
+        from qgis.PyQt.QtWidgets import QDialog, QDialogButtonBox, QLabel, QVBoxLayout
+        from .forms.help_box import style_help_box
+
+        prompt = QDialog(self.iface.mainWindow())
         prompt.setWindowTitle(self.tr('IdrAgraTools'))
-        prompt.setText(self.tr('Allow Python scripts for this QGIS session?'))
-        prompt.setInformativeText(self.tr(
+        layout = QVBoxLayout(prompt)
+        layout.addWidget(QLabel(self.tr('Allow Python scripts for this QGIS session?')))
+        note = QLabel(self.tr(
             'IdrAgraTools uses scripts in its attribute tables and forms. '
             'You can allow them here to avoid repeated confirmations until QGIS restarts.'))
-        allowButton = prompt.addButton(self.tr('Allow for this session'), QMessageBox.AcceptRole)
-        keepButton = prompt.addButton(self.tr('Keep asking'), QMessageBox.RejectRole)
-        prompt.setDefaultButton(keepButton)
-        prompt.setEscapeButton(keepButton)
-        prompt.exec()
-        if prompt.clickedButton() is allowButton:
+        style_help_box(note)
+        layout.addWidget(note)
+        buttons = QDialogButtonBox()
+        allowButton = buttons.addButton(self.tr('Allow for this session'), QDialogButtonBox.AcceptRole)
+        keepButton = buttons.addButton(self.tr('Keep asking'), QDialogButtonBox.RejectRole)
+        buttons.accepted.connect(prompt.accept)
+        buttons.rejected.connect(prompt.reject)
+        layout.addWidget(buttons)
+        allowButton.setAutoDefault(False)
+        keepButton.setDefault(True)
+        keepButton.setFocus()
+        if prompt.exec() == QDialog.Accepted:
             settings.setEnumValue(permissionKey, permissionMode.SessionOnly)
 
     def updatePars(self):

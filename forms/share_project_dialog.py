@@ -4,6 +4,7 @@ import os
 from qgis.PyQt.QtCore import QThread
 from qgis.PyQt.QtWidgets import QDialog, QDialogButtonBox, QFileDialog, QLabel, QLineEdit, QMessageBox, QVBoxLayout
 from ..tools.project_archive import export_project_archive
+from .help_box import style_help_box
 
 
 def show_share_project_dialog(parent, database_path):
@@ -37,8 +38,8 @@ def show_share_project_dialog(parent, database_path):
     layout.addWidget(path_field)
     note = QLabel(tr('This GeoPackage database contains all of your IdrAgra data.\n'
                           'Compressing and sharing it is the best way to distribute the simulation with other users.\n'
-                          'They can use IdrAgraTools → Start → Open existing project to reopen it.'))
-    note.setWordWrap(True)
+                          'They can unzip it and use IdrAgraTools → Start → Open existing project to reopen it.'))
+    style_help_box(note)
     layout.addWidget(note)
     busy_label = QLabel(tr('Exporting project ZIP…'))
     layout.addWidget(busy_label)

@@ -43,6 +43,7 @@ from qgis.gui import *
 # ~ print('uiFilePath: %s'%uiFilePath)
 # ~ FormClass = uic.loadUiType(uiFilePath)[0]
 from forms.custom_input import FileOutput, CRSInput
+from .help_box import style_help_box
 
 class NewDbDialog(QDialog):
     closed = pyqtSignal()
@@ -65,15 +66,7 @@ class NewDbDialog(QDialog):
             '1. Relaunching the same QGIS project; or\n'
             '2. From a new QGIS project, choose IdrAgraTools → Start → Open existing project.'
         ), self)
-        project_info.setWordWrap(True)
-        project_info.setStyleSheet("""
-            QLabel {
-                background-color: palette(alternate-base);
-                border: 1px solid palette(mid);
-                border-radius: 3px;
-                padding: 8px;
-            }
-        """)
+        style_help_box(project_info)
         self.layout.addWidget(project_info)
 
         self.CRS = CRSInput('CRS', self.tr('Select CRS'), settings['CRS'], self.tr('Set database name'))

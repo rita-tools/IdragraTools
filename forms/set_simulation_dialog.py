@@ -38,6 +38,7 @@ from qgis.core import QgsCoordinateReferenceSystem, QgsPoint, QgsGeometry, QgsPo
 	QgsWkbTypes
 from qgis.gui import QgsDateTimeEdit, QgsRubberBand, QgsVertexMarker
 from ..tools.utils import returnExtent
+from .help_box import style_help_box
 
 class NoYearCalendar(QCalendarWidget):
 	def __init__(self,parent):
@@ -77,6 +78,7 @@ class SetSimulationDialog(QMainWindow):
 		# Set up the user interface from Designer.
 		uiFilePath = os.path.abspath(os.path.join(os.path.dirname(__file__), 'set_simulation_dialog.ui'))
 		uic.loadUi(uiFilePath, self)
+		style_help_box(self.MODE_INFO_LB)
 
 		# init overall list
 		self.rbList = []

@@ -31,6 +31,7 @@ __revision__ = '$Format:%H$'
 from qgis.PyQt.QtCore import *
 from qgis.PyQt.QtGui import *
 from qgis.PyQt import uic
+from .help_box import style_help_box
 from qgis.PyQt.QtWidgets import QDialog, QLabel, QSizePolicy, QSpinBox
 import os
 from qgis.core import QgsMapLayerProxyModel
@@ -99,17 +100,11 @@ class GroupstatsDialog(QDialog):
 		self.TEMPORAL_INFO_LB = QLabel(
 			self.tr('Note: during temporal aggregation, values spanning two periods are split between them; '
 					'non-native resolutions should not be treated as scientifically-sound model output.'), self)
-		self.TEMPORAL_INFO_LB.setWordWrap(True)
+		style_help_box(self.TEMPORAL_INFO_LB)
 		self.TEMPORAL_INFO_LB.setFixedHeight(76)
 		self.TEMPORAL_INFO_LB.setSizePolicy(
 			QSizePolicy.Preferred, QSizePolicy.Fixed)
 		self.TEMPORAL_INFO_LB.setAlignment(Qt.AlignLeft | Qt.AlignTop)
-		self.TEMPORAL_INFO_LB.setStyleSheet('''QLabel {
-  background-color: palette(alternate-base);
-  border: 1px solid palette(mid);
-  border-radius: 3px;
-  padding: 8px;
-}''')
 		self.formLayout.insertRow(5, '', self.TEMPORAL_INFO_LB)
 		self.formLayout.setVerticalSpacing(6)
 		self._configureTemporalOptions(settings)
