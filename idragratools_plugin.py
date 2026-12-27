@@ -65,16 +65,12 @@ cmd_folder = os.path.split(inspect.getfile(inspect.currentframe()))[0]
 if cmd_folder not in sys.path:
     sys.path.insert(0, cmd_folder)
 
-from qgis.core import Qgis, QgsApplication, QgsMapLayer, QgsProject, QgsProviderRegistry, QgsVectorLayer, \
+from qgis.core import Qgis, QgsApplication, QgsMapLayer, QgsMessageLog, QgsProject, QgsProviderRegistry, QgsVectorLayer, \
     QgsGeometry, QgsFeature, QgsFeatureRequest, QgsExpression, QgsEditorWidgetSetup, QgsEditFormConfig, QgsAction, \
     QgsAttributeEditorAction, QgsAttributeEditorField, QgsRasterLayer, QgsRectangle
-try:
-    from qgis.core import QgsFileUtils
-except ImportError:
-    QgsFileUtils = None
 from qgis.PyQt.QtCore import QVariant
-from qgis.PyQt.QtCore import QSettings, Qt, QUrl
-from qgis.PyQt.QtGui import QDesktopServices, QIcon, QPixmap
+from qgis.PyQt.QtCore import QSettings, Qt
+from qgis.PyQt.QtGui import QIcon, QPixmap
 from qgis.PyQt.QtWidgets import QMenu, QMessageBox, QProgressBar, QFileDialog, QInputDialog
 from .qt_compat import QAction
 from .idragratools_provider import IdrAgraToolsProvider
@@ -427,7 +423,7 @@ class IdrAgraTools():
 
         # force activation state for specific names
         # None means always set as initialization
-        self.actionList = ['Advanced','Options','LocateProjectDatabase','testexport','Test']
+        self.actionList = ['Advanced','Options','ShareProject','testexport','Test']
         self.actionState = [None,None,None,None,None]
 
         self.mainMenu = None
@@ -450,15 +446,18 @@ class IdrAgraTools():
         """Return the session owner for temporary result visualization files."""
         return self.resultArtifacts
 
-    def locateProjectDatabase(self):
-        """Reveal the GeoPackage used by the active IdrAgraTools project."""
+    def shareProject(self):
+        """Resolve the active database and open the sharing dialog."""
+        from .forms.share_project_dialog import show_share_project_dialog
+
+        title = self.tr('Share project')
         dbPath = self.SIMDIC.get('DBFILE', '')
         if not dbPath and self.DBM:
             dbPath = self.DBM.DBName
 
         if not dbPath:
             QMessageBox.information(
-                self.iface.mainWindow(), self.tr('Locate project database'),
+                self.iface.mainWindow(), title,
                 self.tr('No IdrAgraTools project database is currently open.'))
             return
 
@@ -469,23 +468,11 @@ class IdrAgraTools():
 
         if not os.path.isfile(dbPath):
             QMessageBox.warning(
-                self.iface.mainWindow(), self.tr('Locate project database'),
+                self.iface.mainWindow(), title,
                 self.tr('The project database could not be found at:\n%s') % dbPath)
             return
 
-        if QgsFileUtils and hasattr(QgsFileUtils, 'openFileExplorerAndSelectFile'):
-            QgsFileUtils.openFileExplorerAndSelectFile(dbPath)
-        elif sys.platform == 'win32':
-            import subprocess
-            subprocess.Popen(['explorer.exe', '/select,', dbPath])
-        elif sys.platform == 'darwin':
-            import subprocess
-            subprocess.Popen(['open', '-R', dbPath])
-        else:
-            QDesktopServices.openUrl(QUrl.fromLocalFile(os.path.dirname(dbPath)))
-            QMessageBox.information(
-                self.iface.mainWindow(), self.tr('Project database'),
-                self.tr('The active project database is:\n%s') % os.path.basename(dbPath))
+        show_share_project_dialog(self.iface.mainWindow(), dbPath)
 
     def initGui(self):
 
@@ -596,8 +583,7 @@ class IdrAgraTools():
         self.advancedMenu = self._addmenu(self.mainMenu, 'Advanced', self.tr('Advanced'), True)
         self._addmenuitem(self.advancedMenu, 'Options', self.tr('Specify IdrAgra executable...'),
                           self.setIdragraExecutable, True)
-        self._addmenuitem(self.advancedMenu, 'LocateProjectDatabase', self.tr('Locate project database...'),
-                          self.locateProjectDatabase, True)
+        self._addmenuitem(self.advancedMenu, 'ShareProject', self.tr('Share project...'), self.shareProject, True)
         self.mainMenu.addMenu(self.advancedMenu)
 
         # add to the QGIS GUI
