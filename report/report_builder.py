@@ -305,13 +305,15 @@ class ReportBuilder():
 
                 if len(l) == 1:
                     # add as table
-                    if l[0]: rows.append(l[0].strip())
+                    row = l[0].strip()
+                    if row:
+                        rows.append(row)
 
             # parse table row
             table = {}
             header = []
             for i, r in enumerate(rows):
-                toks = r.split(' ')
+                toks = r.split()
                 if i == 0:
                     header = toks
                     for t in toks:
