@@ -78,6 +78,7 @@ class ImportData(QDialog):
 
         for row, (tableName, label) in enumerate(self.VARS.items()):
             enabled = QCheckBox(self.MAPPING_TBL)
+            enabled.setChecked(tableName.startswith('ws_') and tableName != 'ws_co2')
             self.MAPPING_TBL.setCellWidget(row, 0, enabled)
             destination = QTableWidgetItem(label)
             destination.setData(Qt.UserRole, tableName)
@@ -261,8 +262,9 @@ class ImportData(QDialog):
             combo.addItems(self.columns)
             combo.setCurrentText(selected)
             combo.blockSignals(False)
-            enabled = previousEnabled.get(tableName, False) if hadColumns else bool(selected)
-            checkbox.setChecked(enabled and bool(selected))
+            if not tableName.startswith('ws_'):
+                enabled = previousEnabled.get(tableName, False) if hadColumns else bool(selected)
+                checkbox.setChecked(enabled and bool(selected))
 
         if errorText:
             self.MSG_LBL.setText(errorText)
