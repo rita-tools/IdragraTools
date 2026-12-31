@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>CreateGridDialog</class>
+ <widget class="QDialog" name="CreateGridDialog">
+  <property name="windowTitle">
+   <string>Create regular domain grid</string>
+  </property>
+  <layout class="QVBoxLayout" name="verticalLayout">
+   <item>
+    <widget class="QgsExtentGroupBox" name="EXTENT_GRP">
+     <property name="title">
+      <string>Grid extent</string>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <layout class="QFormLayout" name="cellSizeLayout">
+     <item row="0" column="0">
+      <widget class="QLabel" name="cellSizeLabel">
+       <property name="text">
+        <string>Cell size (in grid CRS units)</string>
+       </property>
+       <property name="buddy">
+        <cstring>CELLSIZE_SB</cstring>
+       </property>
+      </widget>
+     </item>
+     <item row="0" column="1">
+      <widget class="QDoubleSpinBox" name="CELLSIZE_SB">
+       <property name="decimals">
+        <number>6</number>
+       </property>
+       <property name="minimum">
+        <double>0.000001</double>
+       </property>
+       <property name="maximum">
+        <double>1000000000.000000</double>
+       </property>
+       <property name="value">
+        <double>100.000000</double>
+       </property>
+      </widget>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <widget class="QLabel" name="MASK_LABEL">
+     <property name="text">
+      <string>Clip grid using polygon layer</string>
+     </property>
+     <property name="buddy">
+      <cstring>MASK_LAYER</cstring>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QgsMapLayerComboBox" name="MASK_LAYER"/>
+   </item>
+   <item>
+    <widget class="QCheckBox" name="PREVIEW_CB">
+     <property name="text">
+      <string>Preview grid</string>
+     </property>
+     <property name="checked">
+      <bool>true</bool>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QLabel" name="DOMAIN_NOTE"/>
+   </item>
+   <item>
+    <widget class="QDialogButtonBox" name="buttonBox">
+     <property name="standardButtons">
+      <set>QDialogButtonBox::Cancel|QDialogButtonBox::Ok</set>
+     </property>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <customwidgets>
+  <customwidget>
+   <class>QgsMapLayerComboBox</class>
+   <extends>QComboBox</extends>
+   <header>qgis.gui</header>
+  </customwidget>
+  <customwidget>
+   <class>QgsExtentGroupBox</class>
+   <extends>QGroupBox</extends>
+   <header>qgis.gui</header>
+   <container>1</container>
+  </customwidget>
+ </customwidgets>
+ <resources/>
+ <connections/>
+</ui>

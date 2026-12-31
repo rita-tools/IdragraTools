@@ -184,75 +184,61 @@
         </rect>
        </property>
        <attribute name="label">
-        <string>Spatial resolution</string>
+        <string>Domain</string>
        </attribute>
        <layout class="QVBoxLayout" name="verticalLayout_2">
         <item>
-         <widget class="QRadioButton" name="VECTOR_MODE">
+         <widget class="QRadioButton" name="SAVED_DOMAIN_RB">
           <property name="text">
-           <string>Vector mode: use domain shape(s) as computing element(s)</string>
-          </property>
-          <property name="checked">
-           <bool>true</bool>
+           <string>Use saved domain</string>
           </property>
          </widget>
         </item>
         <item>
-         <widget class="QRadioButton" name="GRID_MODE">
+         <widget class="QRadioButton" name="AUTO_GRID_RB">
           <property name="text">
-           <string>Raster mode: create regular grid from domain extents and cell size</string>
+           <string>Generate automatic grid</string>
           </property>
          </widget>
         </item>
         <item>
-         <widget class="QGroupBox" name="SETDOMAIN_GB">
-          <property name="enabled">
-           <bool>false</bool>
-          </property>
-          <property name="title">
-           <string/>
-          </property>
+         <widget class="QWidget" name="AUTOMATIC_GRID">
           <layout class="QFormLayout" name="formLayout_3">
            <item row="0" column="0">
             <widget class="QLabel" name="label_3">
              <property name="text">
-              <string>Cell dimension</string>
+              <string>Cell size (in grid CRS units)</string>
              </property>
             </widget>
            </item>
            <item row="0" column="1">
             <widget class="QDoubleSpinBox" name="CELLSIZE_SB">
+             <property name="decimals">
+              <number>6</number>
+             </property>
+             <property name="minimum">
+              <double>0.000001</double>
+             </property>
              <property name="maximum">
-              <double>1000.000000000000000</double>
-             </property>
-             <property name="value">
-              <double>0.000000000000000</double>
-             </property>
-            </widget>
-           </item>
-           <item row="1" column="0">
-            <widget class="QLabel" name="DOMAINEXT_LB">
-             <property name="text">
-              <string>Set domain extension</string>
-             </property>
-            </widget>
-           </item>
-           <item row="2" column="0" colspan="2">
-            <widget class="QgsExtentGroupBox" name="DOMAINEXT">
-             <property name="enabled">
-              <bool>false</bool>
-             </property>
-            </widget>
-           </item>
-           <item row="3" column="0" colspan="2">
-            <widget class="QCheckBox" name="DRAW_GRID_CB">
-             <property name="text">
-              <string>Draw preview grid</string>
+              <double>1000000000.000000</double>
              </property>
             </widget>
            </item>
           </layout>
          </widget>
+        </item>
+        <item>
+         <spacer name="domainVerticalSpacer">
+          <property name="orientation">
+           <enum>Qt::Vertical</enum>
+          </property>
+          <property name="sizeHint" stdset="0">
+           <size>
+            <width>0</width>
+            <height>0</height>
+           </size>
+          </property>
+         </spacer>
         </item>
        </layout>
       </widget>
@@ -402,18 +388,6 @@
   </widget>
  </widget>
  <customwidgets>
-  <customwidget>
-   <class>QgsCollapsibleGroupBox</class>
-   <extends>QGroupBox</extends>
-   <header>qgscollapsiblegroupbox.h</header>
-   <container>1</container>
-  </customwidget>
-  <customwidget>
-   <class>QgsExtentGroupBox</class>
-   <extends>QgsCollapsibleGroupBox</extends>
-   <header>qgsextentgroupbox.h</header>
-   <container>1</container>
-  </customwidget>
   <customwidget>
    <class>QgsFileWidget</class>
    <extends>QWidget</extends>

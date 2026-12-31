@@ -168,8 +168,8 @@ class SQLiteDriver(QObject):
 							'fldTypes': [QMetaType.Type.Int,QMetaType.Type.QString,QMetaType.Type.Int,QMetaType.Type.Int,QMetaType.Type.Double,QMetaType.Type.Int,QMetaType.Type.Int]},
 						{'type': 'MultiPolygon',
 							'name': 'idr_domainmap',
-							'fldNames': ['id', 'name','area_m2'],
-							'fldTypes': [QMetaType.Type.Int, QMetaType.Type.QString, QMetaType.Type.Double]}
+							'fldNames': ['id', 'area_m2'],
+							'fldTypes': [QMetaType.Type.Int, QMetaType.Type.Double]}
 					 ]
 		
 		firstt = True
