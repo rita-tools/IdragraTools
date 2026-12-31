@@ -1897,7 +1897,7 @@ class IdrAgraTools():
             self.SIMDIC['SIM_AUTO_GRID'] = automatic
             if automatic:
                 self.SIMDIC['SIM_AUTO_CELL_SIZE'] = res['cellsize']
-            self.SIMDIC['EXTENT'] = extent.toString(4)
+            self.SIMDIC['EXTENT'] = extent.toString(16)
             self.SIMDIC['CRS'] = crs.authid()
             dlg.close()
             ### set output path
@@ -2085,7 +2085,7 @@ class IdrAgraTools():
             self.EXP.exportGeodata()
         else:
             ext, crs = self.domain.simulationGridGeometry()
-            self.SIMDIC['EXTENT'] = ext.toString(4)
+            self.SIMDIC['EXTENT'] = ext.toString(16)
             self.SIMDIC['CRS'] = crs.authid()
             domainLayer = None if self.SIMDIC['SIM_AUTO_GRID'] else self.domain.gridMaskLayer()
             self.EXP = Exporter(parent = QgsProject.instance(), simdic = self.SIMDIC, feedback=progress, tr=self.tr)

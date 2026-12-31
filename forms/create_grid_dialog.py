@@ -41,6 +41,7 @@ from qgis.core import (
 from qgis.gui import QgsRubberBand
 
 from .help_box import style_help_box
+from ..tools.utils import alignedGridExtent
 
 
 def configure_domain_note(label):
@@ -82,7 +83,7 @@ class CreateGridDialog(QDialog):
 
     def accept(self):
         extent, crs, size, _ = self.getData()
-        if not crs.isValid() or min(round(extent.width() / size), round(extent.height() / size)) < 1:
+        if not crs.isValid() or alignedGridExtent(extent, size).isEmpty():
             QMessageBox.warning(self, self.windowTitle(), self.tr('Choose an extent that fits at least one grid cell.'))
             return
         super().accept()
@@ -102,7 +103,7 @@ class CreateGridDialog(QDialog):
             context = QgsProject.instance().transformContext()
             try:
                 transform = QgsCoordinateTransform(mask.crs(), crs, context)
-                extent = extent.intersect(transform.transformBoundingBox(mask.extent()))
+                extent = alignedGridExtent(extent, size, transform.transformBoundingBox(mask.extent()))
             except QgsCsException:
                 return
             if extent.isEmpty():
@@ -112,6 +113,8 @@ class CreateGridDialog(QDialog):
             mask_geometry = QgsGeometry.unaryUnion([feature.geometry() for feature in mask.getFeatures(request)])
             if mask_geometry.isEmpty():
                 return
+        else:
+            extent = alignedGridExtent(extent, size)
 
         rows = round(extent.height() / size)
         cols = round(extent.width() / size)

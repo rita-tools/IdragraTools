@@ -13,7 +13,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from ..forms.create_grid_dialog import CreateGridDialog, configure_domain_note
-from .utils import returnExtent
+from .utils import alignedGridExtent, returnExtent
 
 
 class Domain:
@@ -233,12 +233,14 @@ class Domain:
             if not mask.crs().isValid():
                 raise RuntimeError(self.tr('The mask layer must have a valid CRS.'))
             transform = QgsCoordinateTransform(mask.crs(), crs, project)
-            extent = extent.intersect(transform.transformBoundingBox(mask.extent()))
+            extent = alignedGridExtent(extent, size, transform.transformBoundingBox(mask.extent()))
             if extent.isEmpty():
                 return []
             request = QgsFeatureRequest().setDestinationCrs(crs, project.transformContext()).setFilterRect(extent)
             request.setNoAttributes()
             mask_index = QgsSpatialIndex(mask.getFeatures(request), flags=QgsSpatialIndex.FlagStoreFeatureGeometries)
+        else:
+            extent = alignedGridExtent(extent, size)
 
         transform = QgsCoordinateTransform(crs, target.crs(), project)
         area = QgsDistanceArea()
@@ -344,7 +346,7 @@ class Domain:
             configured_crs = self.SIMDIC['DOMAIN_GRID_CRS']
             if configured_crs and QgsCoordinateReferenceSystem(configured_crs) != crs:
                 raise RuntimeError(self.tr('The grid CRS differs from the simulation inputs. Redefine the grid in the input CRS.'))
-            extent = extent.intersect(requested)
-            if extent.width() <= 0 or extent.height() <= 0:
+            extent = alignedGridExtent(requested, self.SIMDIC['CELLSIZE'], extent)
+            if extent.isEmpty():
                 raise RuntimeError(self.tr('The selected grid extent does not overlap the required inputs.'))
         return extent, crs

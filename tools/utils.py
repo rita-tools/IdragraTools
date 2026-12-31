@@ -28,6 +28,8 @@ __copyright__ = '(C) 2020 by Enrico A. Chiaradia'
 
 __revision__ = '$Format:%H$'
 
+from math import ceil, floor, isclose
+
 from qgis.core import QgsRectangle
 
 def returnExtent(extStr):
@@ -36,12 +38,39 @@ def returnExtent(extStr):
         ll,ur = extStr.split(' : ')
         xll,yll = ll.split(',')
         xur, yur = ur.split(',')
-        #print(xll,yll,xur,yur)
-        ext = QgsRectangle(round(float(xll),4), round(float(yll),4), round(float(xur),4), round(float(yur),4))
+        ext = QgsRectangle(float(xll), float(yll), float(xur), float(yur))
     except Exception as e:
         print('In returnExtent, error:',str(e))
 
     return ext
+
+# Fit whole cells to the domain's extent, making sure the domain's grid is respected
+def alignedGridExtent(extent, cell_size, clip=None):
+    left, top = extent.xMinimum(), extent.yMaximum()
+    cols, rows = round(extent.width() / cell_size), round(extent.height() / cell_size)
+    if cols <= 0 or rows <= 0:
+        return QgsRectangle()
+    grid = QgsRectangle(left, top - rows * cell_size, left + cols * cell_size, top)
+    if clip is None:
+        return grid
+
+    overlap = grid.intersect(clip)
+    if overlap.isEmpty():
+        return QgsRectangle()
+
+    def boundary_index(distance, rounding):
+        index = distance / cell_size
+        nearest = round(index)
+        return nearest if isclose(index, nearest, rel_tol=0, abs_tol=1e-8) else rounding(index)
+
+    first_col = max(0, boundary_index(overlap.xMinimum() - left, floor))
+    last_col = min(cols, boundary_index(overlap.xMaximum() - left, ceil))
+    first_row = max(0, boundary_index(top - overlap.yMaximum(), floor))
+    last_row = min(rows, boundary_index(top - overlap.yMinimum(), ceil))
+    if first_col >= last_col or first_row >= last_row:
+        return QgsRectangle()
+    return QgsRectangle(left + first_col * cell_size, top - last_row * cell_size,
+                        left + last_col * cell_size, top - first_row * cell_size)
 
 def isLeap(year):
     res = False
@@ -49,4 +78,3 @@ def isLeap(year):
         res = True
 
     return res
-
