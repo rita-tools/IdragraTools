@@ -102,6 +102,7 @@ jobs:
             gh release create "$GITHUB_REF_NAME" \
               "$release_asset" \
               --verify-tag \
+              --title "IdrAgraTools ${release_version}" \
               --generate-notes
           fi
 
