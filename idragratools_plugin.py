@@ -29,7 +29,6 @@ __copyright__ = '(C) 2020 by Enrico A. Chiaradia'
 __revision__ = '$Format:%H$'
 
 import gc
-import math
 import os
 import re
 import shutil
@@ -51,7 +50,7 @@ from .tools.my_progress import MyProgress
 from .forms.manage_rasters_dialog import ManageRastersDialog
 from .tools.export_irrigation_method import exportIrrigationMethod
 from .forms.new_db_dialog import NewDbDialog
-from .tools.utils import returnExtent
+from .tools.domain import Domain
 from .tools.executable_selector import select_model_executable, ensure_is_executable
 from .tools.export_land_use import exportCropFiles
 from .tools.export_control_points import exportControlPoints
@@ -67,7 +66,8 @@ if cmd_folder not in sys.path:
 
 from qgis.core import Qgis, QgsApplication, QgsMapLayer, QgsMessageLog, QgsProject, QgsProviderRegistry, QgsVectorLayer, \
     QgsGeometry, QgsFeature, QgsFeatureRequest, QgsExpression, QgsEditorWidgetSetup, QgsEditFormConfig, QgsAction, \
-    QgsAttributeEditorAction, QgsAttributeEditorField, QgsRasterLayer, QgsRectangle
+    QgsAttributeEditorAction, QgsAttributeEditorField, QgsRasterLayer, QgsRectangle, QgsCsException, \
+    QgsCoordinateReferenceSystem, QgsWkbTypes
 from qgis.PyQt.QtCore import QVariant
 from qgis.PyQt.QtCore import QSettings, Qt
 from qgis.PyQt.QtGui import QIcon, QPixmap
@@ -119,6 +119,7 @@ class Feedback():
 class IdrAgraTools():
 
     def __init__(self, iface):
+        self.domain = Domain(self)
         self.iface = iface
         self.canvas = iface.mapCanvas()
 
@@ -384,7 +385,13 @@ class IdrAgraTools():
                         'MONTHOUTPUT':'F',
                         'MINSLOPE':0.1,
                         'MAXSLOPE':1000,
-                        'VECTOR_MODE':0
+                        'VECTOR_MODE':0,
+                        'DOMAIN_GRID_EXTENT': None,
+                        'DOMAIN_GRID_CRS': '',
+                        'DOMAIN_USE_MASK': None,
+                        'DOMAIN_MASK_LAYER': None,
+                        'SIM_AUTO_GRID': False,
+                        'SIM_AUTO_CELL_SIZE': 500
                        }
 
         self.CONTROL_PHENO_VARS = {
@@ -525,8 +532,8 @@ class IdrAgraTools():
 
         # Domain
         self.cptMenu = self._addmenu(self.mainMenu, 'Domain', self.tr('Domain'), False)
-        self._addmenuitem(self.cptMenu, 'ImportDomain', self.tr('Import domain'), self.importDomainMap, False)
-        self._addmenuitem(self.cptMenu, 'CreateDomain', self.tr('Create domain'), self.createDomainMap, False)
+        self._addmenuitem(self.cptMenu, 'CreateDomain', self.tr('Define domain (regular grid)'), self.domain.createDomainMap, False)
+        self._addmenuitem(self.cptMenu, 'ImportDomain', self.tr('Define domain (polygons)'), self.domain.importDomainMap, False)
         self.mainMenu.addMenu(self.cptMenu)
 
         # Exporter & runner
@@ -775,6 +782,9 @@ class IdrAgraTools():
             self.SIMDIC['LOAD_SAMPLE_DATA'] = bool(isDemo)
             self.SIMDIC['DBFILE'] = res['dbFile']
             self.SIMDIC['CRS'] = res['crs']
+            self.SIMDIC.update(VECTOR_MODE=0, EXTENT='', DOMAIN_GRID_EXTENT=None,
+                               DOMAIN_GRID_CRS='', DOMAIN_USE_MASK=None, DOMAIN_MASK_LAYER=None,
+                               SIM_AUTO_GRID=False, SIM_AUTO_CELL_SIZE=500)
             for rasterKey in ('WATERTABLEMAP', 'ELEVMAP', 'LANDUSEMAP', 'IRRMETHMAP'):
                 self.SIMDIC[rasterKey] = {}
             rootName = os.path.basename(res['dbFile'])
@@ -924,6 +934,9 @@ class IdrAgraTools():
 
         # load parameters without removing defaults if exist
         tempSimDic = literal_eval(proj.readEntry('IdrAgraTools', 'simsettings')[0])
+        for key, default in (('DOMAIN_GRID_EXTENT', None), ('DOMAIN_GRID_CRS', ''), ('DOMAIN_USE_MASK', None),
+                             ('DOMAIN_MASK_LAYER', None), ('SIM_AUTO_GRID', False), ('SIM_AUTO_CELL_SIZE', 500)):
+            self.SIMDIC[key] = tempSimDic.get(key, default)
         for k,v in tempSimDic.items():
             self.SIMDIC[k]=v
         for rasterKey in ('WATERTABLEMAP', 'ELEVMAP', 'LANDUSEMAP', 'IRRMETHMAP'):
@@ -1699,87 +1712,6 @@ class IdrAgraTools():
             overrides[feature.id()] = {'extid': identifier, 'name': name}
         return overrides
 
-    def importDomainMap(self):
-        domLay = self.getVectorLayerByName('idr_domainmap')
-        layList = self.getLayerList(geomTypeList=[QgsWkbTypes.PolygonGeometry])
-        from .forms.import_vector_dialog import ImportVectorDialog
-        dlg = ImportVectorDialog(self.iface.mainWindow(), layList=layList, fields=domLay.fields(),
-                                 skipFields=['fid'], dateFld=[], settings=self.s,
-                                 title=self.tr('Import domain map'))
-        dlg.show()
-        result = dlg.exec()
-        # See if OK was pressed
-        res = []
-        if result == 1:
-            res = dlg.getData()
-            progress = IfaceProgress(self.iface)
-            self.importVector(
-                fromLay=res['lay'], toLay=domLay, fieldDict=res['fieldDict'], assignDate=None,
-                saveEdit=res['saveEdit'],
-                progress=progress)
-
-    def createDomainMap(self):
-        # open grid settings
-        from .forms.create_grid_dialog import CreateGridDialog
-        dlg = CreateGridDialog(self.iface,title=self.tr('Create regular domain grid'))
-        dlg.show()
-        result = dlg.exec()
-        # See if OK was pressed
-        res = []
-        if result == 1:
-            res = dlg.getData()
-            print('res',res)
-            # res = {'cell_size':cell_size, 'grid_extent':grid_extent,'grid_crs':grid_crs,
-            # 				'save_edits':save_edits,'use_integer':use_integer}
-            progress = IfaceProgress(self.iface)
-
-            cell_size = res['cell_size']
-            grd_ext = res['grid_extent']
-            grd_crs = res['grid_crs']
-
-            save_edits = res['save_edits']
-            # regularize the grid to integer coordinates
-            if res['use_integer']:
-                grd_ext = QgsRectangle(math.floor(grd_ext.xMinimum()),
-                                       math.floor(grd_ext.yMinimum()),
-                                       math.ceil(grd_ext.xMaximum()),
-                                       math.ceil(grd_ext.yMaximum()))
-
-            progress.setProgress(0.)
-            progress.pushInfo(self.tr('Creating grid ...'))
-            # run the algorithm
-            self.algResults = processing.run("native:creategrid", {'TYPE': 2,
-                                                 'EXTENT': '%s,%s,%s,%s [%s]'%(grd_ext.xMinimum(),grd_ext.xMaximum(),
-                                                                                    grd_ext.yMinimum(),grd_ext.yMaximum(),grd_crs.authid()),
-                                                 'HSPACING': cell_size, 'VSPACING': cell_size,
-                                                 'HOVERLAY': 0, 'VOVERLAY': 0,
-                                                 'CRS': grd_crs,
-                                                 'OUTPUT': 'TEMPORARY_OUTPUT'},
-                                                context=None, feedback=None, is_child_algorithm=False)
-
-            progress.setProgress(50.)
-            # copy the result to the map
-            domLay = self.getVectorLayerByName('idr_domainmap')
-            domLay.startEditing()
-            c = 0
-            #temp_lay = QgsVectorLayer(self.algResults['OUTPUT'], 'temp','ogr')
-            num_feat = self.algResults['OUTPUT'].featureCount()
-            for feat in self.algResults['OUTPUT'].getFeatures():
-                c+=1
-                progress.setProgress(100*c/num_feat)
-                newFeat = QgsFeature(domLay.fields())
-                newFeat.setGeometry(feat.geometry())
-                newFeat['id'] = c
-                newFeat['name'] = 'cell_grid_%s'%c
-                newFeat['area_m2'] = feat.geometry().area()
-                domLay.addFeature(newFeat)
-
-            domLay.updateExtents()
-            self.iface.mapCanvas().refresh()
-
-            if save_edits: domLay.commitChanges()
-
-
     def getVectorLayerByName(self, tablename):
         gpkg_layer = self.DBM.DBName + '|layername=' + tablename
         gpkg_layer = gpkg_layer.replace('\\', '/')
@@ -1888,7 +1820,7 @@ class IdrAgraTools():
         self.exportSpatialData(progress)
         self.updatePars()
         progress.setText('')
-        exportControlPoints(self.DBM, self.SIMDIC, progress)
+        exportControlPoints(self.DBM, dict(self.SIMDIC, VECTOR_MODE=self.domain.simulationUsesPolygons()), progress)
         if self.SIMDIC['MODE'] not in [0, '0']: #%PS%: irrigation method is not necessary in mode 0 since IdrAgra 2.3.1
             progress.setText('')
             self.exportIrrigationMethods(progress)
@@ -1900,66 +1832,6 @@ class IdrAgraTools():
         self.exportSimProj(progress)
         progress.setText('')
         self.runIdrAgra(progress)
-
-    def gridReferenceGeometry(self, mode=None, capillaryFlag=None):
-        """Return the common extent and CRS of inputs required by grid mode."""
-        mode = int(self.SIMDIC['MODE'] if mode is None else mode)
-        capillaryFlag = self.SIMDIC['CAPILLARYFLAG'] if capillaryFlag is None else capillaryFlag
-        capillaryRise = str(capillaryFlag).upper() in ('1', 'T', 'TRUE')
-
-        inputs = [
-            (self.tr('Soils map'), self.getVectorLayerByName('idr_soilmap')),
-            (self.tr('Land-use map'), self.getVectorLayerByName('idr_usemap')),
-        ]
-        if mode > 0:
-            inputs.append((self.tr('Irrigation methods map'), self.getVectorLayerByName('idr_irrmap')))
-        if mode == 1:
-            inputs.append((self.tr('Irrigation units map'), self.getVectorLayerByName('idr_distrmap')))
-
-        elevationSource = 'GPKG:' + self.SIMDIC['DBFILE'] + ':elevation'
-        elevationLayer = QgsRasterLayer(elevationSource, 'elevation', 'gdal')
-        if capillaryRise or elevationLayer.isValid() or 'elevation' in self.SIMDIC['ELEVMAP']:
-            inputs.append((self.tr('Elevation'), elevationLayer))
-        if capillaryRise:
-            if not self.SIMDIC['WATERTABLEMAP']:
-                raise RuntimeError(self.tr('Capillary rise is enabled, but no water-table map is available.'))
-            for name in self.SIMDIC['WATERTABLEMAP']:
-                source = 'GPKG:' + self.SIMDIC['DBFILE'] + ':' + name
-                inputs.append((self.tr('Water table %s') % name,
-                               QgsRasterLayer(source, name, 'gdal')))
-
-        domainLayer = self.getVectorLayerByName('idr_domainmap')
-        if domainLayer is not None and domainLayer.isValid() and domainLayer.featureCount() > 0:
-            inputs.append((self.tr('Domain'), domainLayer))
-
-        commonExtent = None
-        referenceCrs = None
-        referenceName = ''
-        for name, layer in inputs:
-            if layer is None or not layer.isValid():
-                raise RuntimeError(self.tr('Unable to load required grid input: %s.') % name)
-            if isinstance(layer, QgsVectorLayer) and layer.featureCount() == 0:
-                raise RuntimeError(self.tr('Required grid input has no features: %s.') % name)
-            crs = layer.crs()
-            if not crs.isValid():
-                raise RuntimeError(self.tr('Required grid input has no valid CRS: %s.') % name)
-            if referenceCrs is None:
-                referenceCrs = crs
-                referenceName = name
-            elif crs != referenceCrs:
-                raise RuntimeError(self.tr(
-                    'Grid input CRS mismatch: %s uses %s, while %s uses %s.') %
-                    (name, crs.authid() or crs.description(), referenceName,
-                     referenceCrs.authid() or referenceCrs.description()))
-
-            layerExtent = layer.extent()
-            if layerExtent.width() <= 0 or layerExtent.height() <= 0:
-                raise RuntimeError(self.tr('Required grid input has no valid extent: %s.') % name)
-            commonExtent = QgsRectangle(layerExtent) if commonExtent is None else commonExtent.intersect(layerExtent)
-            if commonExtent.width() <= 0 or commonExtent.height() <= 0:
-                raise RuntimeError(self.tr('The required grid inputs do not overlap.'))
-
-        return commonExtent, referenceCrs
 
     def setSimulation(self, callback = None):
         tNameList = list(self.METEONAME.keys()) + list(self.WATERSOURCENAME.keys())
@@ -1980,23 +1852,54 @@ class IdrAgraTools():
         # show dialog to choose folder and set simulation parameters
         from .forms.set_simulation_dialog import SetSimulationDialog
 
-        #%PS%: check if spatial inputs overlap and if their CRS are consistent before continuing
-        try:
-            gridExtent, gridCrs = self.gridReferenceGeometry()
-            self.SIMDIC['EXTENT'] = gridExtent.toString(4)
-            self.SIMDIC['CRS'] = gridCrs.authid()
-        except Exception as error:
-            QMessageBox.warning(self.iface.mainWindow(), self.tr('Set simulation'), str(error))
-            return
-
         dlg = SetSimulationDialog(self.iface, yearList, list(self.SIMMODE.values()),
                                   self.SIMDIC, weatherDataGaps)
-        result = 1
-        #result = dlg.exec()
-        # See if OK was pressed
-        res = []
+
+        saved_extent = self.domain.domainGridExtent()
+        saved_polygons = self.SIMDIC['VECTOR_MODE']
+        summary = ''
+        if saved_polygons:
+            layer = self.getVectorLayerByName('idr_domainmap')
+            if layer.isValid() and layer.featureCount() > 0:
+                summary = self.tr('Use saved polygon domain (%d elements)') % layer.featureCount()
+        elif saved_extent is not None:
+            summary = self.tr('Use saved regular grid (cell size: %g)') % self.SIMDIC['CELLSIZE']
+        dlg.SAVED_DOMAIN_RB.setText(summary or self.tr('Use saved domain (none defined)'))
+        dlg.SAVED_DOMAIN_RB.setEnabled(bool(summary))
+        automatic = not summary or self.SIMDIC['SIM_AUTO_GRID']
+        dlg.AUTO_GRID_RB.setChecked(automatic)
+        dlg.SAVED_DOMAIN_RB.setChecked(not automatic)
+        dlg.AUTOMATIC_GRID.setVisible(automatic)
+
         def updateSim():
             res = dlg.getData()
+            automatic = res['automaticGrid']
+            try:
+                if saved_polygons and not automatic:
+                    layer = self.getVectorLayerByName('idr_domainmap')
+                    if not layer.isValid() or layer.featureCount() <= 0:
+                        raise RuntimeError(self.tr('Define polygon elements before setting up the simulation.'))
+                    extent, crs = layer.extent(), layer.crs()
+                else:
+                    extent, crs = self.domain.simulationGridGeometry(res['simMode'], res['capRise'], automatic=automatic)
+                    size = res['cellsize'] if automatic else self.SIMDIC['CELLSIZE']
+                    if min(round(extent.width() / size), round(extent.height() / size)) < 1:
+                        raise RuntimeError(self.tr('The grid cell size is too large for the simulation extent.'))
+            except (RuntimeError, QgsCsException) as error:
+                QMessageBox.warning(dlg, self.tr('Set simulation'), str(error))
+                return
+
+            if self.SIMDIC['DOMAIN_GRID_EXTENT'] is None:
+                self.SIMDIC['DOMAIN_GRID_EXTENT'] = saved_extent.toString(16) if saved_extent is not None else ''
+                if saved_extent is not None:
+                    old_crs = QgsProject.instance().crs()
+                    self.SIMDIC['DOMAIN_GRID_CRS'] = old_crs.authid() or old_crs.toWkt()
+            self.SIMDIC['SIM_AUTO_GRID'] = automatic
+            if automatic:
+                self.SIMDIC['SIM_AUTO_CELL_SIZE'] = res['cellsize']
+            self.SIMDIC['EXTENT'] = extent.toString(4)
+            self.SIMDIC['CRS'] = crs.authid()
+            dlg.close()
             ### set output path
             self.SIMDIC['OUTPUTPATH'] = res['outfolder']
             self.SIMDIC['SOILUSEVARFLAG'] = res['useyearlymaps']
@@ -2006,13 +1909,6 @@ class IdrAgraTools():
             self.SIMDIC['STARTYEAR'] = res['from']
             self.SIMDIC['ENDYEAR'] = res['to']
             self.SIMDIC['YEARS'] = list(range(res['from'], res['to'] + 1))
-            ### set spatial resolution
-            self.SIMDIC['VECTOR_MODE'] = res['vectorMode']
-            self.SIMDIC['EXTENT'] = res['extent'].toString(4)
-            # fix proj issues
-            self.SIMDIC['CRS'] = res['crs'].authid()
-
-            self.SIMDIC['CELLSIZE'] = res['cellsize']
             ### set hydrological model
             self.SIMDIC['ZEVALAY'] = res['zevalay']
             self.SIMDIC['ZTRANSLAY'] = res['ztranslay']
@@ -2038,7 +1934,7 @@ class IdrAgraTools():
         dlg.accepted.connect(updateSim)
         dlg.show()
 
-        return result
+        return 1
 
     def calcRasterErrorTH(self, progress):
         # TODO: calculare raster error
@@ -2180,7 +2076,7 @@ class IdrAgraTools():
         # TODO: choose type of exporter (regular, vector)
 
 
-        if self.SIMDIC['VECTOR_MODE']:
+        if self.domain.simulationUsesPolygons():
             domainLayer = self.getVectorLayerByName('idr_domainmap')
             if domainLayer is None or not domainLayer.isValid() or domainLayer.featureCount() == 0:
                 raise RuntimeError(self.tr('Vector mode requires a domain map.'))
@@ -2188,20 +2084,12 @@ class IdrAgraTools():
                                            feedback=progress, tr=self.tr)
             self.EXP.exportGeodata()
         else:
-            inferredExtent, inferredCrs = self.gridReferenceGeometry()
-            requestedExtent = returnExtent(self.SIMDIC['EXTENT'])
-            ext = inferredExtent if requestedExtent is None else inferredExtent.intersect(requestedExtent)
-            if ext.width() <= 0 or ext.height() <= 0:
-                raise RuntimeError(self.tr('The selected grid extent does not overlap the required inputs.'))
+            ext, crs = self.domain.simulationGridGeometry()
             self.SIMDIC['EXTENT'] = ext.toString(4)
-            self.SIMDIC['CRS'] = inferredCrs.authid()
-
-            domainLayer = self.getVectorLayerByName('idr_domainmap')
-            domainLayer = (domainLayer if domainLayer is not None and domainLayer.isValid()
-                           and domainLayer.featureCount() > 0 else None)
-
+            self.SIMDIC['CRS'] = crs.authid()
+            domainLayer = None if self.SIMDIC['SIM_AUTO_GRID'] else self.domain.gridMaskLayer()
             self.EXP = Exporter(parent = QgsProject.instance(), simdic = self.SIMDIC, feedback=progress, tr=self.tr)
-            self.EXP.exportGeodata(self.DBM, path2Geodata, ext, self.SIMDIC['CELLSIZE'], aRaster,
+            self.EXP.exportGeodata(self.DBM, path2Geodata, ext, self.domain.simulationCellSize(), aRaster,
                           wtLayDic, [self.SIMDIC['ZEVALAY'],self.SIMDIC['ZTRANSLAY']],
                           list(range(int(self.SIMDIC['STARTYEAR']),int(self.SIMDIC['ENDYEAR'])+1)),
                           domainLayer
@@ -2607,7 +2495,7 @@ class IdrAgraTools():
         # append results
         statLay = QgsVectorLayer(res['OUTPUT'], 'temp', 'ogr')
         for k in statLay.getFeatures():
-            resDict[str(k['id'])] = k['_count']*self.SIMDIC['CELLSIZE']*self.SIMDIC['CELLSIZE']
+            resDict[str(k['id'])] = k['_count'] * self.domain.simulationCellSize() ** 2
 
 
         return resDict
@@ -2921,7 +2809,7 @@ class IdrAgraTools():
     def analyzeSimulationOutputs(self):
         from .forms.groupstats_dialog import GroupstatsDialog
 
-        vectorMode = bool(self.SIMDIC['VECTOR_MODE'])
+        vectorMode = self.domain.simulationUsesPolygons()
         idragraFile = os.path.join(self.SIMDIC['OUTPUTPATH'],'idragra_parameters.txt')
         resultStore = self.simulationResultStore(idragraFile)
         dlg = GroupstatsDialog(
@@ -2976,6 +2864,9 @@ class IdrAgraTools():
         try:
             #dbpath = proj.readEntry('IdrAgraTools', 'dbname')[0]
             tempDic = literal_eval(proj.readEntry('IdrAgraTools', 'simsettings')[0])
+            for key, default in (('DOMAIN_GRID_EXTENT', None), ('DOMAIN_GRID_CRS', ''), ('DOMAIN_USE_MASK', None),
+                             ('DOMAIN_MASK_LAYER', None), ('SIM_AUTO_GRID', False), ('SIM_AUTO_CELL_SIZE', 500)):
+                self.SIMDIC[key] = tempDic.get(key, default)
             usedKeys = list(self.SIMDIC.keys())
             for k,v in tempDic.items():
                 if k in usedKeys: # to prevent bugs
